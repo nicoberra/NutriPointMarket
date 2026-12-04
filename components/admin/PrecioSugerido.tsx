@@ -12,6 +12,17 @@ const NIVELES = {
   alto: { titulo: "Alto", para: "Para ganar bastante" },
 } as const;
 
+// Solo links http/https (nunca "javascript:" u otros esquemas).
+function urlSegura(url?: string): string | undefined {
+  if (!url) return undefined;
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" || u.protocol === "http:" ? u.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function fechaCorta(f: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(f);
   return m ? `${m[3]}/${m[2]}` : f;
@@ -114,11 +125,13 @@ export function PrecioSugerido({
                   <div className="mt-2 rounded-lg bg-page-soft px-3 py-2">
                     <p className="mb-1 text-[11px] font-semibold text-ink">Precios en el mercado</p>
                     <ul className="space-y-0.5 text-[11px] text-muted">
-                      {a.mercado.map((m, i) => (
+                      {a.mercado.map((m, i) => {
+                        const url = urlSegura(m.url);
+                        return (
                         <li key={i} className="flex items-baseline justify-between gap-2">
                           <span className="min-w-0">
-                            {m.url ? (
-                              <a href={m.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary underline-offset-2 hover:underline">
+                            {url ? (
+                              <a href={url} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary underline-offset-2 hover:underline">
                                 {m.fuente}
                               </a>
                             ) : (
@@ -128,7 +141,8 @@ export function PrecioSugerido({
                           </span>
                           <span className="shrink-0 font-bold text-ink">{formatPrice(m.precio)}</span>
                         </li>
-                      ))}
+                        );
+                      })}
                     </ul>
                   </div>
                 )}

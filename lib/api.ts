@@ -252,6 +252,13 @@ export function parseAnalisis(raw: unknown): AnalisisPrecio[] | undefined {
         !!a && (a.para === "unidad" || a.para === "caja") && Array.isArray(a.opciones) &&
         a.opciones.every((o: { precio?: unknown }) => Number(o?.precio) > 0),
     );
+    for (const an of lista) {
+      if (an.mercado !== undefined) {
+        an.mercado = Array.isArray(an.mercado)
+          ? an.mercado.filter((m) => !!m && typeof m.fuente === "string" && Number(m.precio) > 0)
+          : undefined;
+      }
+    }
     return lista.length ? lista : undefined;
   } catch {
     return undefined;
