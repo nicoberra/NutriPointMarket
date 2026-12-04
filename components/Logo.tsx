@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { SITE, ASSET_PREFIX } from "@/lib/config";
+import { SITE, MASCOTA } from "@/lib/config";
 
 /**
  * Logotipo de NutriPointMarket: personaje (mascota del logo) + tipografía.
@@ -25,7 +25,7 @@ export function Logo({
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={`${ASSET_PREFIX}/personaje.png`}
+        src={MASCOTA.personaje}
         alt=""
         width={44}
         height={44}

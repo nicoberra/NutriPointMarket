@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
-import { ASSET_PREFIX } from "@/lib/config";
+import { MASCOTA } from "@/lib/config";
 
 /**
  * Saludo al entrar a la tienda, estilo notificación de celular (arriba,
@@ -111,7 +111,7 @@ export function WelcomeToast() {
       <div className="pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-2xl border border-line bg-white/95 p-3 pr-2 shadow-drawer backdrop-blur">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={`${ASSET_PREFIX}/personaje.png`}
+          src={MASCOTA.personaje}
           alt=""
           width={44}
           height={44}
