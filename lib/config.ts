@@ -13,7 +13,7 @@
 export const ASSET_PREFIX = "";
 
 /**
- * Mascota navideña: del 1/12 al 6/1 (Reyes) la web usa la mascota disfrazada
+ * Mascota navideña: del 1/12 al 26/12 la web usa la mascota disfrazada
  * (logo con reno, muñequito con suéter y changuito con luces). Se decide al
  * hacer el build (ver next.config.mjs), así servidor y navegador coinciden.
  * Para forzarla o apagarla: variable NAVIDAD=1 / NAVIDAD=0 en Vercel.

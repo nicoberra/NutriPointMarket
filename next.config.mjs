@@ -6,14 +6,14 @@
 const REPO = "";
 const isProd = process.env.NODE_ENV === "production";
 
-// Mascota navideña: activa del 1/12 al 6/1 (hora de Argentina), según la fecha
+// Mascota navideña: activa del 1/12 al 26/12 (hora de Argentina), según la fecha
 // del build. NAVIDAD=1 o NAVIDAD=0 en las variables de Vercel la fuerza.
 function esNavidad() {
   if (process.env.NAVIDAD === "1" || process.env.NAVIDAD === "0") return process.env.NAVIDAD === "1";
   const hoy = new Date(Date.now() - 3 * 3600 * 1000); // UTC-3
   const mes = hoy.getUTCMonth() + 1;
   const dia = hoy.getUTCDate();
-  return mes === 12 || (mes === 1 && dia <= 6);
+  return mes === 12 && dia <= 26; // el 27/12 vuelve la mascota normal
 }
 
 const nextConfig = {
