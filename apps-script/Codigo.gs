@@ -18,7 +18,7 @@
  * ============================================================================ */
 
 var SHEET_ID = "12paAzW6OcSgYv4u6L7QVI4tpvrEx1yqnujW0OjcieMc";
-var API_VERSION = "v23"; // v23: sección Redes del CRM (subir historias, posteos y reels al Drive de la oficina y aprobar lo que espera el OK) // v22: guardar un producto desde el CRM ya no pisa el stock si cambió mientras se editaba // v21: aviso al celular cuando un producto publicado en App del Barrio se queda sin stock o vuelve a tener // v20: compradores web a Clientes + avisos al celular por cada compra web // v19: un pedido marcado "no cobrado" no suma sello del Club // v18: caja (saldo inicial por medio de pago para "Plata disponible") // v17: regalo con cupón (pestaña Leads, cupón único validado en el servidor) // v16: Club de sellos (premio en la N-ésima compra, descuento aplicado y validado en el servidor) // v15: venta por caja o por unidad (Unidades por caja + Precio caja) // v14: un producto puede estar en varias categorías ("A | B") // v13: compras pendientes (se revisan y se suman al stock después) // v12: lectura de compras con Claude Haiku 5.5 (el más barato) // v11: las compras leen fotos, archivos y texto con Claude // v10: las compras crean los productos nuevos // v9: las compras suman stock // v8: envío gratis desde $120.000 // v7: compras de mercadería (pestaña Compras) // v6: límite contra abuso, campo trampa y bloqueo de login // v3: validación de pedidos, bloqueo, caché y registro de errores
+var API_VERSION = "v24"; // v24: análisis de precio por producto (bajo/medio/alto con fuentes) visible solo en el CRM // v23: sección Redes del CRM (subir historias, posteos y reels al Drive de la oficina y aprobar lo que espera el OK) // v22: guardar un producto desde el CRM ya no pisa el stock si cambió mientras se editaba // v21: aviso al celular cuando un producto publicado en App del Barrio se queda sin stock o vuelve a tener // v20: compradores web a Clientes + avisos al celular por cada compra web // v19: un pedido marcado "no cobrado" no suma sello del Club // v18: caja (saldo inicial por medio de pago para "Plata disponible") // v17: regalo con cupón (pestaña Leads, cupón único validado en el servidor) // v16: Club de sellos (premio en la N-ésima compra, descuento aplicado y validado en el servidor) // v15: venta por caja o por unidad (Unidades por caja + Precio caja) // v14: un producto puede estar en varias categorías ("A | B") // v13: compras pendientes (se revisan y se suman al stock después) // v12: lectura de compras con Claude Haiku 5.5 (el más barato) // v11: las compras leen fotos, archivos y texto con Claude // v10: las compras crean los productos nuevos // v9: las compras suman stock // v8: envío gratis desde $120.000 // v7: compras de mercadería (pestaña Compras) // v6: límite contra abuso, campo trampa y bloqueo de login // v3: validación de pedidos, bloqueo, caché y registro de errores
 
 // Repo de GitHub donde se guardan las fotos de productos (en public/productos/).
 // El token NO va acá: se guarda en Propiedades del script como GITHUB_TOKEN.
@@ -66,6 +66,7 @@ var TABLES = {
       ["combo", "Combo"],
       ["porCaja", "Unidades por caja"], // si se compra/vende en caja: unidades que trae (el costo es por unidad)
       ["precioCaja", "Precio caja"], // precio de la caja CON transferencia (vacío o 0 = no se vende por caja)
+      ["analisisPrecio", "Análisis de precio"], // JSON con precios sugeridos y de mercado (lo carga Claude; solo CRM)
     ],
     idField: "nombre",
   },
@@ -1629,12 +1630,14 @@ function listProductos(conCostos) {
       combo: String(row[17] || "").trim(),
       porCaja: Number(row[18]) || 0,
       precioCaja: Number(row[19]) || 0,
+      analisisPrecio: String(row[20] || "").trim(),
     });
   }
   if (!conCostos) {
     for (var j = 0; j < list.length; j++) {
       delete list[j].costo;
       delete list[j].costoMoneda;
+      delete list[j].analisisPrecio;
     }
   }
   return list;

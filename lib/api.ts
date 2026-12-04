@@ -1,4 +1,4 @@
-import type { Product, CategorySlug } from "./types";
+import type { Product, CategorySlug, AnalisisPrecio } from "./types";
 import { SHEETS_API_URL, listPrice } from "./config";
 import { discountPercent } from "./format";
 import { categories } from "@/data/categories";
@@ -240,6 +240,24 @@ export function parseVariantImages(raw: unknown): Record<string, string[]> {
 }
 
 /** Parsea el JSON de combo [{n,q}]. */
+// Análisis de precio (columna "Análisis de precio"): JSON con uno o varios análisis.
+// Si viene roto o vacío, se ignora: nunca rompe la lista de productos.
+export function parseAnalisis(raw: unknown): AnalisisPrecio[] | undefined {
+  const txt = String(raw ?? "").trim();
+  if (!txt) return undefined;
+  try {
+    const val = JSON.parse(txt);
+    const lista = (Array.isArray(val) ? val : [val]).filter(
+      (a): a is AnalisisPrecio =>
+        !!a && (a.para === "unidad" || a.para === "caja") && Array.isArray(a.opciones) &&
+        a.opciones.every((o: { precio?: unknown }) => Number(o?.precio) > 0),
+    );
+    return lista.length ? lista : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function parseCombo(raw: unknown): { n: string; q: number; v?: string }[] | undefined {
   try {
     const a = JSON.parse(String(raw ?? "") || "[]");
@@ -304,6 +322,7 @@ export function buildProduct(row: Record<string, unknown>): Product {
     costCurrency: String(row.costoMoneda ?? "").toUpperCase() === "USD" ? "USD" : "ARS",
     unitsPerBox: toNum(row.porCaja) > 1 ? Math.floor(toNum(row.porCaja)) : undefined,
     boxBasePrice: toNum(row.precioCaja) > 0 ? toNum(row.precioCaja) : undefined,
+    priceAnalysis: parseAnalisis(row.analisisPrecio),
     featured: toBool(row.destacado),
     bestSeller: false,
     freeShipping: false,

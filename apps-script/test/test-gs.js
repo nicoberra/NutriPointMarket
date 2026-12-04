@@ -143,7 +143,7 @@ const items = (arr) => JSON.stringify(arr);
 
 /* --------------------------------- Pruebas -------------------------------- */
 console.log("Versión y lecturas");
-check("version v23", call({ action: "version" }).version === "v23");
+check("version v24", call({ action: "version" }).version === "v24");
 const l1 = call({ action: "productos_list" });
 check("productos_list público sin costos", l1.ok && l1.data.length === 5 && !("costo" in l1.data[0]));
 const hitsAntes = cacheHits;
@@ -1081,6 +1081,22 @@ console.log("Redes: subir al Drive por partes y conexión con la oficina (v23)")
   delete props.OFICINA_CRM_KEY; delete props.REDES_CARPETA_ID;
 
   ctx.DriveApp = driveOrig; ctx.UrlFetchApp.fetch = fetchOrig; ctx.Utilities.getUuid = uuidOrig;
+}
+
+console.log("Análisis de precio (v24)");
+{
+  const tok = ctx.crearToken().token;
+  const an = JSON.stringify([{ fecha: "2026-12-04", para: "unidad", opciones: [{ nivel: "bajo", precio: 40000 }, { nivel: "medio", precio: 45000 }, { nivel: "alto", precio: 50000 }], recomendado: "medio" }]);
+  prodRowSet("Shaker", "analisisPrecio", an);
+  ctx.CacheService.getScriptCache().removeAll && ctx.CacheService.getScriptCache().removeAll(["cat_productos"]);
+  const pub = call({ action: "productos_list" }).data.find((x) => x.nombre === "Shaker");
+  check("la tienda pública NO recibe el análisis", !!pub && !("analisisPrecio" in pub), pub);
+  const crm = call({ action: "productos_list", token: tok }).data.find((x) => x.nombre === "Shaker");
+  check("el CRM recibe el análisis", !!crm && crm.analisisPrecio === an, crm && crm.analisisPrecio);
+  const r = call({ action: "productos_save", token: tok, data: JSON.stringify({ nombre: "Shaker", precio: 45000, precioML: 0 }) });
+  const k = ctx.__keysOf("Productos");
+  const fila = book.sheets.Productos.rows.find((x) => x[0] === "Shaker");
+  check("guardar el precio desde el CRM no borra el análisis", r.ok && fila[k.indexOf("analisisPrecio")] === an && Number(fila[k.indexOf("precio")]) === 45000, r);
 }
 
 console.log("Copias automáticas");
