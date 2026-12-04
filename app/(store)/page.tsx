@@ -1,7 +1,7 @@
 import { Hero } from "@/components/Hero";
 import { TrustStrip } from "@/components/TrustStrip";
 import { CategoryCarousel } from "@/components/CategoryCarousel";
-import { ASSET_PREFIX } from "@/lib/config";
+import { MASCOTA } from "@/lib/config";
 import { HomeCarousel } from "@/components/HomeCarousel";
 import { PromoBannerRow } from "@/components/PromoBanner";
 import { Newsletter } from "@/components/Newsletter";
@@ -29,7 +29,7 @@ export default function HomePage() {
           {/* Logo arriba de las categorías (solo en celular) */}
           <div className="flex justify-center px-4 pt-6 lg:hidden">
             <SmartImg
-              src={`${ASSET_PREFIX}/logo.png`}
+              src={MASCOTA.logo}
               alt="Suple Market"
               sizes="300px"
               fetchPriority="high"

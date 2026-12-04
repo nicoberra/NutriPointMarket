@@ -12,6 +12,19 @@
  */
 export const ASSET_PREFIX = "";
 
+/**
+ * Mascota navideña: del 1/12 al 6/1 (Reyes) la web usa la mascota disfrazada
+ * (logo con reno, muñequito con suéter y changuito con luces). Se decide al
+ * hacer el build (ver next.config.mjs), así servidor y navegador coinciden.
+ * Para forzarla o apagarla: variable NAVIDAD=1 / NAVIDAD=0 en Vercel.
+ */
+export const NAVIDAD = process.env.NEXT_PUBLIC_NAVIDAD === "1";
+export const MASCOTA = {
+  logo: `${ASSET_PREFIX}/${NAVIDAD ? "logo-navidad" : "logo"}.png`,
+  personaje: `${ASSET_PREFIX}/${NAVIDAD ? "personaje-navidad" : "personaje"}.png`,
+  carrito: `${ASSET_PREFIX}/${NAVIDAD ? "carrito-navidad" : "carrito"}.png`,
+};
+
 export const SITE = {
   name: "Suple Market",
   /** Se resalta esta palabra en el logotipo tipográfico */

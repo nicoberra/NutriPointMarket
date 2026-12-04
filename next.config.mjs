@@ -6,8 +6,22 @@
 const REPO = "";
 const isProd = process.env.NODE_ENV === "production";
 
+// Mascota navideña: activa del 1/12 al 6/1 (hora de Argentina), según la fecha
+// del build. NAVIDAD=1 o NAVIDAD=0 en las variables de Vercel la fuerza.
+function esNavidad() {
+  if (process.env.NAVIDAD === "1" || process.env.NAVIDAD === "0") return process.env.NAVIDAD === "1";
+  const hoy = new Date(Date.now() - 3 * 3600 * 1000); // UTC-3
+  const mes = hoy.getUTCMonth() + 1;
+  const dia = hoy.getUTCDate();
+  return mes === 12 || (mes === 1 && dia <= 6);
+}
+
 const nextConfig = {
   reactStrictMode: true,
+
+  env: {
+    NEXT_PUBLIC_NAVIDAD: esNavidad() ? "1" : "0",
+  },
 
   // Exporta el sitio como HTML/CSS/JS estático (carpeta "out/") para GitHub Pages.
   output: "export",

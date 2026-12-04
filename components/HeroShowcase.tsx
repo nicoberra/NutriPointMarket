@@ -1,6 +1,6 @@
 "use client";
 
-import { ASSET_PREFIX } from "@/lib/config";
+import { MASCOTA } from "@/lib/config";
 import { SmartImg } from "@/components/SmartImg";
 
 /**
@@ -25,7 +25,7 @@ export function HeroShowcase() {
       {/* Logo con la mascota */}
       <SmartImg
         data-hero-logo
-        src={`${ASSET_PREFIX}/logo.png`}
+        src={MASCOTA.logo}
         alt="Suple Market"
         sizes="448px"
         fetchPriority="high"

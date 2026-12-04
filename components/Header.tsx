@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
-import { ASSET_PREFIX, SITE } from "@/lib/config";
+import { MASCOTA, SITE } from "@/lib/config";
 import { Logo } from "./Logo";
 import { Navbar } from "./Navbar";
 import { MobileMenu } from "./MobileMenu";
@@ -108,7 +108,7 @@ export function Header() {
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={`${ASSET_PREFIX}/carrito.png`}
+                src={MASCOTA.carrito}
                 alt="Carrito"
                 width={36}
                 height={36}

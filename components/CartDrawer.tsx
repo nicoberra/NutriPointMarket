@@ -6,7 +6,7 @@ import { useCart } from "@/context/CartContext";
 import { categoryMap } from "@/data/categories";
 import { brandName } from "@/data/brands";
 import { formatPrice } from "@/lib/format";
-import { ASSET_PREFIX } from "@/lib/config";
+import { MASCOTA } from "@/lib/config";
 import { ENVIO_GRATIS_DESDE } from "@/lib/envios";
 import { ProductVisual } from "./ProductVisual";
 import { QuantitySelector } from "./QuantitySelector";
@@ -65,7 +65,7 @@ export function CartDrawer() {
           <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={`${ASSET_PREFIX}/carrito.png`}
+              src={MASCOTA.carrito}
               alt=""
               width={128}
               height={128}

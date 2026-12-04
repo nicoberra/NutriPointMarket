@@ -5,7 +5,7 @@ import { useCart } from "@/context/CartContext";
 import { brandName } from "@/data/brands";
 import { categoryMap } from "@/data/categories";
 import { formatPrice } from "@/lib/format";
-import { ASSET_PREFIX } from "@/lib/config";
+import { MASCOTA } from "@/lib/config";
 import { PageBanner } from "@/components/PageBanner";
 import { ProductVisual } from "@/components/ProductVisual";
 import { QuantitySelector } from "@/components/QuantitySelector";
@@ -25,7 +25,7 @@ export default function CarritoPage() {
           <div className="rounded-2xl border border-dashed border-line bg-white py-20 text-center">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={`${ASSET_PREFIX}/carrito.png`}
+              src={MASCOTA.carrito}
               alt=""
               width={128}
               height={128}

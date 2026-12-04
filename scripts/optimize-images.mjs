@@ -14,7 +14,7 @@ const PUBLIC = path.join(ROOT, "public");
 const OUT = path.join(PUBLIC, "_opt");
 const WIDTHS = [400, 800, 1600];
 const QUALITY = 90;
-const EXTRA = ["logo.png", "banner-elegidos.jpg"]; // imágenes fijas que también conviene optimizar
+const EXTRA = ["logo.png", "logo-navidad.png", "banner-elegidos.jpg"]; // imágenes fijas que también conviene optimizar
 const IS_IMG = /\.(jpe?g|png)$/i;
 
 let sharp;
