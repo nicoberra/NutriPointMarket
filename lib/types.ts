@@ -77,6 +77,8 @@ export interface Product {
   unitsPerBox?: number;
   /** Precio de la caja CON transferencia (columna Precio caja). Sin precio no se vende por caja. */
   boxBasePrice?: number;
+  /** Análisis de precio cargado por Claude (solo llega al CRM). */
+  priceAnalysis?: AnalisisPrecio[];
   featured: boolean;
   bestSeller: boolean;
   freeShipping: boolean;
@@ -96,4 +98,17 @@ export interface CartItem {
   presentation?: string;
   /** Caja cerrada: `product` trae el precio de la caja y cada unidad del ítem es una caja. */
   box?: boolean;
+}
+
+/** Un análisis de precio de mercado para un producto (por unidad o por caja). */
+export interface AnalisisPrecio {
+  fecha: string;
+  /** A qué precio aplica: el de cada unidad o el de la caja. */
+  para: "unidad" | "caja";
+  /** Precios sugeridos CON transferencia (lo que se carga en el CRM). */
+  opciones: { nivel: "bajo" | "medio" | "alto"; precio: number; nota?: string }[];
+  recomendado?: "bajo" | "medio" | "alto";
+  /** Precios encontrados en el mercado. */
+  mercado?: { fuente: string; precio: number; detalle?: string; url?: string }[];
+  nota?: string;
 }

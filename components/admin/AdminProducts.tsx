@@ -5,6 +5,7 @@ import { useConfirm } from "./useConfirm";
 import { CopyLinkButton } from "./CopyLinkButton";
 import { categoryHref } from "@/lib/seo";
 import { ComboBreakdown } from "./ComboBreakdown";
+import { PrecioSugerido } from "./PrecioSugerido";
 import { PhotoViewer } from "./PhotoViewer";
 import { FotoMiniatura } from "./FotoMiniatura";
 import { MarcaCombo } from "./MarcaCombo";
@@ -792,6 +793,27 @@ function ProductRow({
           </span>
         </span>
       </div>
+
+      {/* Análisis de mercado que carga Claude: bajo / medio / alto con un toque para usarlo */}
+      {product.priceAnalysis && (
+        <PrecioSugerido
+          analisis={product.priceAnalysis}
+          costoUnidad={costoPesos}
+          nCaja={nCaja}
+          precioUnidad={precioFinal}
+          precioCaja={precioCaja === "" ? 0 : precioCaja}
+          onUsar={(para, precio) => {
+            if (para === "caja") {
+              setPrecioCaja(precio);
+              onSave(product, { precioCaja: precio });
+            } else {
+              setPrecioNormal(precio);
+              setDescVal("");
+              onSave(product, { precio, precioML: 0 });
+            }
+          }}
+        />
+      )}
 
       {/* Costo: en combos, detalle fijo por producto; si no, costo editable */}
       {isComboRow ? (
