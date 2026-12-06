@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   aprobarEnOficina,
   estadoOficina,
@@ -12,12 +12,13 @@ import {
   type PiezaOficina,
   type TipoPieza,
 } from "@/lib/redes";
+import { RedesCalendario } from "./RedesCalendario";
 import { useConfirm } from "./useConfirm";
 
 /**
  * Redes: lo mismo que la oficina muestra de Suple Market, desde el CRM.
  * - Para aprobar: lo que espera tu OK (aprobar, sacar o aprobar todo).
- * - Calendario: lo programado. Publicado: lo último que salió.
+ * - Calendario: el mes como en la oficina (RedesCalendario). Publicado: lo último que salió.
  * - Subir: historias, posteos y reels al Drive; la oficina los importa cada hora.
  */
 type Vista = "aprobar" | "calendario" | "publicado" | "subir";
@@ -34,18 +35,6 @@ const fechaHora = (iso: string | null) => {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "Sin fecha";
   return d.toLocaleString("es-AR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-};
-
-const dia = (iso: string | null) => {
-  if (!iso) return "Sin fecha";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "Sin fecha";
-  const hoy = new Date();
-  const man = new Date();
-  man.setDate(hoy.getDate() + 1);
-  if (d.toDateString() === hoy.toDateString()) return "Hoy";
-  if (d.toDateString() === man.toDateString()) return "Mañana";
-  return d.toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" });
 };
 
 export function RedesPanel({ onToast }: { onToast: (t: string) => void }) {
@@ -121,7 +110,7 @@ export function RedesPanel({ onToast }: { onToast: (t: string) => void }) {
               })
             } />
         )}
-        {vista === "calendario" && <Calendario piezas={estado?.upcoming ?? []} cargando={cargando} />}
+        {vista === "calendario" && <Calendario estado={estado} recargar={cargar} onToast={onToast} />}
         {vista === "publicado" && <Publicado piezas={estado?.recent ?? []} cargando={cargando} />}
         {vista === "subir" && <Subir onToast={onToast} />}
       </div>
@@ -225,44 +214,86 @@ function ParaAprobar({
 
 /* ------------------------------- Calendario ------------------------------- */
 
-function Calendario({ piezas, cargando }: { piezas: PiezaOficina[]; cargando: boolean }) {
-  const dias = useMemo(() => {
-    const m = new Map<string, PiezaOficina[]>();
-    for (const p of piezas) {
-      const k = dia(p.when);
-      m.set(k, [...(m.get(k) ?? []), p]);
-    }
-    return Array.from(m.entries());
-  }, [piezas]);
-  if (cargando && !piezas.length) return <Esqueleto />;
-  if (!piezas.length) return <Vacio titulo="No hay nada programado" texto="Cuando apruebes piezas, acá ves qué sale cada día (próximos 14 días)." />;
+function Calendario({ estado, recargar, onToast }: { estado: EstadoOficina | null; recargar: () => Promise<void>; onToast: (t: string) => void }) {
+  const { confirm, dialog } = useConfirm();
+  const [abierta, setAbierta] = useState<PiezaOficina | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const [quitadas, setQuitadas] = useState<Set<string>>(() => new Set());
+  const [aprobadas, setAprobadas] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    if (!abierta) return;
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !ocupado) setAbierta(null);
+    };
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  }, [abierta, ocupado]);
+
+  const accion = async (accion: "approve" | "reject", p: PiezaOficina) => {
+    setOcupado(true);
+    const r = await aprobarEnOficina(accion, { ids: [p.id] });
+    setOcupado(false);
+    if (!r.ok) return onToast(r.error || "No se pudo");
+    if (accion === "approve") setAprobadas((s) => new Set(s).add(p.id));
+    else setQuitadas((s) => new Set(s).add(p.id));
+    setAbierta(null);
+    onToast(accion === "approve" ? "Aprobada" : "Sacada del calendario");
+    recargar();
+  };
+
+  // La pieza abierta, con lo que se haya hecho en esta sesión.
+  const pieza = abierta && aprobadas.has(abierta.id) && abierta.status === "pending" ? { ...abierta, approved: true, status: "scheduled" as const } : abierta;
+  const sePuedeSacar = pieza && (pieza.status === "pending" || pieza.status === "scheduled");
+
   return (
-    <div className="space-y-4">
-      {dias.map(([d, lista]) => (
-        <section key={d}>
-          <h3 className="mb-2 px-1 text-xs font-bold capitalize text-muted">{d}</h3>
-          <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-white shadow-soft">
-            {lista.map((p) => (
-              <li key={p.id} className="flex items-center gap-3 p-3">
-                <Miniatura pieza={p} />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-bold text-ink">
-                    {p.label}{" "}
-                    <span className="font-normal text-muted">
-                      · {p.when ? new Date(p.when).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" }) : "sin hora"}
-                    </span>
-                  </p>
-                  {p.caption && <p className="truncate text-xs text-muted">{p.caption}</p>}
+    <>
+      {dialog}
+      <RedesCalendario estado={estado} quitadas={quitadas} aprobadas={aprobadas} abrir={setAbierta} />
+      {pieza && (
+        <div role="dialog" aria-modal="true" aria-label={pieza.label} className="fixed inset-0 z-[120] flex items-end justify-center p-3 sm:items-center">
+          <div className="absolute inset-0 animate-fade-in bg-black/50 motion-reduce:animate-none" onClick={() => !ocupado && setAbierta(null)} />
+          <div className="relative max-h-[92vh] w-full max-w-md overflow-y-auto rounded-2xl animate-section-in motion-reduce:animate-none">
+            <button
+              onClick={() => setAbierta(null)}
+              disabled={ocupado}
+              aria-label="Cerrar"
+              className="absolute right-2 top-2 z-10 grid h-9 w-9 place-items-center rounded-full bg-black/60 text-sm text-white"
+            >
+              ✕
+            </button>
+            <TarjetaPieza pieza={pieza}>
+              <p className="mt-2 text-xs font-bold text-muted">
+                {pieza.status === "pending" ? "Espera tu OK" : pieza.status === "scheduled" ? "Aprobada · se publica sola" : pieza.status === "published" ? "Publicada" : "No se pudo publicar"}
+              </p>
+              {sePuedeSacar && (
+                <div className={`mt-3 grid gap-2 ${pieza.status === "pending" ? "grid-cols-2" : "grid-cols-1"}`}>
+                  <button
+                    disabled={ocupado}
+                    onClick={async () => {
+                      if (await confirm({ title: "¿Sacar esta pieza?", message: "No se publica y sale del calendario de la oficina.", confirmLabel: "Sacar" }))
+                        accion("reject", pieza);
+                    }}
+                    className="min-h-[44px] rounded-xl border border-line bg-white text-sm font-bold text-ink transition-transform active:scale-[0.97] disabled:opacity-60"
+                  >
+                    Sacar
+                  </button>
+                  {pieza.status === "pending" && (
+                    <button
+                      disabled={ocupado}
+                      onClick={() => accion("approve", pieza)}
+                      className="min-h-[44px] rounded-xl bg-primary text-sm font-bold text-white transition-transform active:scale-[0.97] disabled:opacity-60"
+                    >
+                      {ocupado ? "Un momento…" : "Aprobar"}
+                    </button>
+                  )}
                 </div>
-                <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${p.approved ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>
-                  {p.approved ? "Aprobada" : "Sin OK"}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
-    </div>
+              )}
+            </TarjetaPieza>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
