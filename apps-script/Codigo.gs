@@ -516,7 +516,7 @@ function ejecutar(action, p, e, esAdmin) {
         out = redesLista();
         break;
       case "redes_estado":
-        out = redesEstado();
+        out = redesEstado(p);
         break;
       case "redes_aprobar":
         out = redesAprobar(p);
@@ -3426,7 +3426,7 @@ function redesLista() {
 
 /* ---- Conexión con la oficina (solo Suple Market) ---- */
 
-function oficinaFetch(metodo, cuerpo) {
+function oficinaFetch(metodo, cuerpo, mes) {
   var props = PropertiesService.getScriptProperties();
   var clave = String(props.getProperty("OFICINA_CRM_KEY") || "").trim();
   if (!clave) throw new Error("Falta conectar la oficina: cargá la clave OFICINA_CRM_KEY en Propiedades del script.");
@@ -3439,7 +3439,10 @@ function oficinaFetch(metodo, cuerpo) {
     opt.contentType = "application/json";
     opt.payload = JSON.stringify(cuerpo);
   }
-  var res = UrlFetchApp.fetch(props.getProperty("OFICINA_CRM_URL") || OFICINA_CRM_URL, opt);
+  var url = props.getProperty("OFICINA_CRM_URL") || OFICINA_CRM_URL;
+  // Calendario del CRM: ?mes=AAAA-MM trae el mes entero, día por día.
+  if (mes) url += (url.indexOf("?") === -1 ? "?" : "&") + "mes=" + mes;
+  var res = UrlFetchApp.fetch(url, opt);
   var code = res.getResponseCode();
   if (code === 401) throw new Error("Clave de la oficina inválida: revisá OFICINA_CRM_KEY.");
   var json;
@@ -3452,8 +3455,9 @@ function oficinaFetch(metodo, cuerpo) {
   return json;
 }
 
-function redesEstado() {
-  return { ok: true, data: oficinaFetch("get") };
+function redesEstado(p) {
+  var mes = String((p && p.mes) || "");
+  return { ok: true, data: oficinaFetch("get", null, /^\d{4}-(0[1-9]|1[0-2])$/.test(mes) ? mes : "") };
 }
 
 function redesAprobar(p) {
