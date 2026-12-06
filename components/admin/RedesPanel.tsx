@@ -11,6 +11,7 @@ import {
   type ListaSubidos,
   type PiezaOficina,
   type TipoPieza,
+  motivoFalla,
 } from "@/lib/redes";
 import { RedesCalendario } from "./RedesCalendario";
 import { useConfirm } from "./useConfirm";
@@ -266,6 +267,11 @@ function Calendario({ estado, recargar, onToast }: { estado: EstadoOficina | nul
               <p className="mt-2 text-xs font-bold text-muted">
                 {pieza.status === "pending" ? "Espera tu OK" : pieza.status === "scheduled" ? "Aprobada · se publica sola" : pieza.status === "published" ? "Publicada" : "No se pudo publicar"}
               </p>
+              {pieza.status === "failed" && (
+                <p className="mt-2 rounded-xl bg-red-50 p-2.5 text-xs leading-relaxed text-red-700">
+                  <strong>Por qué no salió:</strong> {motivoFalla(pieza)}
+                </p>
+              )}
               {sePuedeSacar && (
                 <div className={`mt-3 grid gap-2 ${pieza.status === "pending" ? "grid-cols-2" : "grid-cols-1"}`}>
                   <button
@@ -310,9 +316,10 @@ function Publicado({ piezas, cargando }: { piezas: PiezaOficina[]; cargando: boo
           <div className="min-w-0 flex-1">
             <p className="text-sm font-bold text-ink">{p.label}</p>
             <p className="text-xs text-muted">{fechaHora(p.when)}</p>
+            {p.status === "failed" && <p className="mt-0.5 text-xs text-red-700">{motivoFalla(p)}</p>}
           </div>
           <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${p.status === "failed" ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-700"}`}>
-            {p.status === "failed" ? "Falló" : "Publicada"}
+            {p.status === "failed" ? "No salió" : "Publicada"}
           </span>
         </li>
       ))}

@@ -9,6 +9,7 @@ import {
   type CalendarioMes,
   type EstadoOficina,
   type PiezaOficina,
+  motivoFalla,
 } from "@/lib/redes";
 
 /**
@@ -617,6 +618,7 @@ function Tarjeta({ pieza, abrir }: { pieza: PiezaOficina; abrir: () => void }) {
           <time dateTime={pieza.when ?? undefined} className="mt-1.5 block text-[0.9375rem] font-semibold tabular-nums text-ink">
             {horaArgentina(pieza.when)}
           </time>
+          {pieza.status === "failed" && <p className="mt-1 text-[0.8125rem] font-semibold leading-snug text-red-700">{motivoFalla(pieza)}</p>}
           {texto ? (
             <p className={`mt-1 break-words text-[0.875rem] leading-snug text-ink sm:text-[0.84375rem] ${abierto ? "whitespace-pre-line" : "line-clamp-4"}`}>{texto}</p>
           ) : (

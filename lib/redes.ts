@@ -19,6 +19,16 @@ export interface PiezaOficina {
   video: string | null;
   approved: boolean;
   status: "pending" | "scheduled" | "published" | "failed";
+  /** Motivo cuando no salió (si la oficina lo manda). */
+  error?: string | null;
+}
+
+/** Por qué una pieza no salió: lo que manda la oficina o, si no lo manda, un texto claro. */
+export function motivoFalla(p: Pick<PiezaOficina, "error">): string {
+  return (
+    (p.error && String(p.error).trim()) ||
+    "La oficina no mandó el motivo. Suele pasar cuando venció sin tu OK o la página no estaba conectada."
+  );
 }
 
 export interface EstadoOficina {

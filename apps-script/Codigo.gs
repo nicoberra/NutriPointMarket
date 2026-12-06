@@ -18,7 +18,7 @@
  * ============================================================================ */
 
 var SHEET_ID = "12paAzW6OcSgYv4u6L7QVI4tpvrEx1yqnujW0OjcieMc";
-var API_VERSION = "v24"; // v24: análisis de precio por producto (bajo/medio/alto con fuentes) visible solo en el CRM // v23: sección Redes del CRM (subir historias, posteos y reels al Drive de la oficina y aprobar lo que espera el OK) // v22: guardar un producto desde el CRM ya no pisa el stock si cambió mientras se editaba // v21: aviso al celular cuando un producto publicado en App del Barrio se queda sin stock o vuelve a tener // v20: compradores web a Clientes + avisos al celular por cada compra web // v19: un pedido marcado "no cobrado" no suma sello del Club // v18: caja (saldo inicial por medio de pago para "Plata disponible") // v17: regalo con cupón (pestaña Leads, cupón único validado en el servidor) // v16: Club de sellos (premio en la N-ésima compra, descuento aplicado y validado en el servidor) // v15: venta por caja o por unidad (Unidades por caja + Precio caja) // v14: un producto puede estar en varias categorías ("A | B") // v13: compras pendientes (se revisan y se suman al stock después) // v12: lectura de compras con Claude Haiku 5.5 (el más barato) // v11: las compras leen fotos, archivos y texto con Claude // v10: las compras crean los productos nuevos // v9: las compras suman stock // v8: envío gratis desde $120.000 // v7: compras de mercadería (pestaña Compras) // v6: límite contra abuso, campo trampa y bloqueo de login // v3: validación de pedidos, bloqueo, caché y registro de errores
+var API_VERSION = "v25"; // v25: calendario de Redes por mes + lectura de productos y ventas (sin datos de clientes) para la oficina // v24: análisis de precio por producto (bajo/medio/alto con fuentes) visible solo en el CRM // v23: sección Redes del CRM (subir historias, posteos y reels al Drive de la oficina y aprobar lo que espera el OK) // v22: guardar un producto desde el CRM ya no pisa el stock si cambió mientras se editaba // v21: aviso al celular cuando un producto publicado en App del Barrio se queda sin stock o vuelve a tener // v20: compradores web a Clientes + avisos al celular por cada compra web // v19: un pedido marcado "no cobrado" no suma sello del Club // v18: caja (saldo inicial por medio de pago para "Plata disponible") // v17: regalo con cupón (pestaña Leads, cupón único validado en el servidor) // v16: Club de sellos (premio en la N-ésima compra, descuento aplicado y validado en el servidor) // v15: venta por caja o por unidad (Unidades por caja + Precio caja) // v14: un producto puede estar en varias categorías ("A | B") // v13: compras pendientes (se revisan y se suman al stock después) // v12: lectura de compras con Claude Haiku 5.5 (el más barato) // v11: las compras leen fotos, archivos y texto con Claude // v10: las compras crean los productos nuevos // v9: las compras suman stock // v8: envío gratis desde $120.000 // v7: compras de mercadería (pestaña Compras) // v6: límite contra abuso, campo trampa y bloqueo de login // v3: validación de pedidos, bloqueo, caché y registro de errores
 
 // Repo de GitHub donde se guardan las fotos de productos (en public/productos/).
 // El token NO va acá: se guarda en Propiedades del script como GITHUB_TOKEN.
@@ -262,6 +262,7 @@ var LIMITES = {
   leadDia:     { global: [300, 86400] },
   cupon:       { porId: [10, 600], global: [60, 60] },
   crm:         { global: [30, 60] },
+  oficina:     { global: [60, 60] },
 };
 var MSG_LIMITE = "Hiciste muchos intentos seguidos. Esperá unos minutos y volvé a probar.";
 var MSG_TRAMPA = "No pudimos procesar el envío. Recargá la página y probá de nuevo.";
@@ -311,6 +312,10 @@ function controlarAbuso(action, p) {
       break;
     case "crm_login":
       limitar("crm", "");
+      break;
+    case "oficina_productos":
+    case "oficina_ventas":
+      limitar("oficina", "");
       break;
   }
 }
@@ -518,6 +523,13 @@ function ejecutar(action, p, e, esAdmin) {
       case "redes_estado":
         out = redesEstado(p);
         break;
+      // ---- Lectura para la oficina (solo con clave_oficina; nada de clientes ni pagos) ----
+      case "oficina_productos":
+        out = { ok: true, data: oficinaProductos() };
+        break;
+      case "oficina_ventas":
+        out = { ok: true, data: oficinaVentas(p) };
+        break;
       case "redes_aprobar":
         out = redesAprobar(p);
         break;
@@ -703,7 +715,13 @@ function addRow(tab, obj) {
 function updateRow(tab, id, obj) {
   var n = findRowById(tab, id);
   if (n < 0) throw new Error("No se encontró: " + id);
-  if (tab === "Pedidos" && obj.hasOwnProperty("items")) ajustarStockPorEdicion(n, obj);
+  if (tab === "Pedidos") {
+    // "Descontado" lo maneja SOLO el servidor: si el CRM lo mandaba en "no" al
+    // cambiar la forma de pago, el estado o "cobrado", después se volvía a
+    // descontar el stock (error reportado por Nicolás, 06/12/2026).
+    delete obj.descontado;
+    if (obj.hasOwnProperty("items")) ajustarStockPorEdicion(n, obj);
+  }
   if (tab === "Compras" && obj.hasOwnProperty("items")) ajustarStockCompraPorEdicion(n, obj);
   var res = updateRowByNumber(tab, n, obj);
   // Compra pendiente que se guarda con "sumar al stock": se suma una sola vez.
@@ -740,23 +758,56 @@ function ajustarStockCompraPorEdicion(n, obj) {
   var viejo = String(row[keys.indexOf("items")] || "[]");
   var nuevo = String(obj.items || "[]");
   if (viejo === nuevo) return;
+  var iv = [], inn = [];
+  try { iv = JSON.parse(viejo); } catch (e1) {}
+  try { inn = JSON.parse(nuevo); } catch (e2) {}
+  if (Array.isArray(iv) && Array.isArray(inn) && firmaItems(iv) === firmaItems(inn)) return; // mismos productos: el stock no se mueve
   moverStockCompra(viejo, -1);
   moverStockCompra(nuevo, +1);
 }
 
+// Firma de una lista de productos (producto, variante, cantidad, caja), sin
+// importar el orden ni cómo se escribió el JSON: sirve para saber si de verdad
+// cambiaron los productos o solo se volvió a guardar lo mismo.
+function firmaItems(items) {
+  return (items || []).map(function (it) {
+    return [String((it && it.n) || "").trim(), String((it && it.v) || "").trim(), Math.floor(Number(it && it.q) || 0), it && it.caja ? 1 : 0].join("|");
+  }).sort().join("~");
+}
+
 // Al editar los productos de un pedido: repone lo que tenía (si ya se había
 // descontado) y descuenta lo nuevo, así el stock queda por la diferencia.
+// Si los productos son los mismos (por ejemplo, solo cambió la forma de pago),
+// no toca el stock y deja los productos guardados como estaban.
 function ajustarStockPorEdicion(n, obj) {
   var sh = sheetFor("Pedidos");
   var keys = keysOf("Pedidos");
   var row = sh.getRange(n, 1, 1, keys.length).getValues()[0];
   var viejo = String(row[keys.indexOf("items")] || "[]");
   var nuevo = String(obj.items || "[]");
-  if (viejo === nuevo) return;
-  var yaDesc = String(row[keys.indexOf("descontado")] || "").trim().toLowerCase() === "sí";
   var itemsV = [], itemsN = [];
   try { itemsV = JSON.parse(viejo); } catch (e1) {}
   try { itemsN = JSON.parse(nuevo); } catch (e2) {}
+  if (!Array.isArray(itemsV)) itemsV = [];
+  if (!Array.isArray(itemsN)) itemsN = [];
+  if (viejo === nuevo || firmaItems(itemsV) === firmaItems(itemsN)) {
+    delete obj.items;
+    return;
+  }
+  // El CRM no conoce las variantes elegidas dentro de un combo (cv): se
+  // conservan las que tenía el mismo producto en el pedido.
+  for (var k = 0; k < itemsN.length; k++) {
+    if (itemsN[k] && !itemsN[k].cv) {
+      for (var m = 0; m < itemsV.length; m++) {
+        if (itemsV[m] && itemsV[m].cv && itemsV[m].n === itemsN[k].n && String(itemsV[m].v || "") === String(itemsN[k].v || "")) {
+          itemsN[k].cv = itemsV[m].cv;
+          break;
+        }
+      }
+    }
+  }
+  obj.items = JSON.stringify(itemsN);
+  var yaDesc = String(row[keys.indexOf("descontado")] || "").trim().toLowerCase() === "sí";
   if (yaDesc) {
     for (var i = 0; i < itemsV.length; i++) ajustarProducto(itemsV[i].n, unidadesItem(itemsV[i]), itemsV[i].v, itemsV[i].cv, +1);
   }
@@ -2472,6 +2523,9 @@ function esAccionPublica(action, p) {
     case "cupon":
     case "push_ultimo":
       return true;
+    case "oficina_productos":
+    case "oficina_ventas":
+      return claveOficinaValida(p.clave_oficina);
     case "list":
       return p.tab === "Categorias";
     case "add":
@@ -3426,7 +3480,7 @@ function redesLista() {
 
 /* ---- Conexión con la oficina (solo Suple Market) ---- */
 
-function oficinaFetch(metodo, cuerpo, mes) {
+function oficinaFetch(metodo, cuerpo, query) {
   var props = PropertiesService.getScriptProperties();
   var clave = String(props.getProperty("OFICINA_CRM_KEY") || "").trim();
   if (!clave) throw new Error("Falta conectar la oficina: cargá la clave OFICINA_CRM_KEY en Propiedades del script.");
@@ -3439,10 +3493,7 @@ function oficinaFetch(metodo, cuerpo, mes) {
     opt.contentType = "application/json";
     opt.payload = JSON.stringify(cuerpo);
   }
-  var url = props.getProperty("OFICINA_CRM_URL") || OFICINA_CRM_URL;
-  // Calendario del CRM: ?mes=AAAA-MM trae el mes entero, día por día.
-  if (mes) url += (url.indexOf("?") === -1 ? "?" : "&") + "mes=" + mes;
-  var res = UrlFetchApp.fetch(url, opt);
+  var res = UrlFetchApp.fetch((props.getProperty("OFICINA_CRM_URL") || OFICINA_CRM_URL) + (query || ""), opt);
   var code = res.getResponseCode();
   if (code === 401) throw new Error("Clave de la oficina inválida: revisá OFICINA_CRM_KEY.");
   var json;
@@ -3455,9 +3506,106 @@ function oficinaFetch(metodo, cuerpo, mes) {
   return json;
 }
 
+// Sin mes: lo que espera el OK, lo programado y lo último publicado. Con mes
+// (AAAA-MM): el calendario de ese mes día por día, para la grilla del CRM.
 function redesEstado(p) {
-  var mes = String((p && p.mes) || "");
-  return { ok: true, data: oficinaFetch("get", null, /^\d{4}-(0[1-9]|1[0-2])$/.test(mes) ? mes : "") };
+  var mes = String((p && p.mes) || "").trim();
+  if (mes && !/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) throw new Error("Mes inválido (usá AAAA-MM).");
+  return { ok: true, data: oficinaFetch("get", null, mes ? "?mes=" + mes : "") };
+}
+
+/* ---- Lectura del CRM para la oficina (pedido de Nicolás, 03/12/2026) ---- */
+// Solo lectura y solo con la clave de la oficina (OFICINA_CRM_KEY en Propiedades
+// del script). Nunca devuelve clientes, teléfonos, emails, costos ni pagos.
+
+function claveOficinaValida(clave) {
+  var guardada = String(PropertiesService.getScriptProperties().getProperty("OFICINA_CRM_KEY") || "").trim();
+  var dada = String(clave || "").trim();
+  if (!guardada || dada.length !== guardada.length) return false;
+  var dif = 0;
+  for (var i = 0; i < guardada.length; i++) dif |= guardada.charCodeAt(i) ^ dada.charCodeAt(i);
+  return dif === 0;
+}
+
+function slugWeb(nombre) {
+  var de = "áàäâãéèëêíìïîóòöôõúùüûñç", a = "aaaaaeeeeiiiiooooouuuunc";
+  var t = String(nombre).toLowerCase().replace(/[áàäâãéèëêíìïîóòöôõúùüûñç]/g, function (c) { return a.charAt(de.indexOf(c)); });
+  return t.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80);
+}
+
+// Precio de la web = precio con transferencia / 0,9 redondeado a $100 (lib/config.ts listPrice).
+function precioWeb(base) {
+  return base > 0 ? Math.round(base / 0.9 / 100) * 100 : 0;
+}
+
+function oficinaProductos() {
+  var lista = listProductos(false);
+  var out = [];
+  for (var i = 0; i < lista.length; i++) {
+    var p = lista[i];
+    if (!(p.precio > 0)) continue;
+    var img = String(p.imagen || "").split("|")[0].trim();
+    if (img && img.charAt(0) === "/") img = SITE_URL + img;
+    var lleva = p.cantidad > 0 || p.stock === false;
+    out.push({
+      nombre: p.nombre,
+      marca: p.marca,
+      categoria: p.categoria,
+      combo: !!p.combo,
+      precioWeb: precioWeb(p.precio),
+      precioTransferencia: p.precio,
+      precioCaja: p.precioCaja > 0 ? p.precioCaja : 0,
+      porCaja: p.porCaja > 0 ? p.porCaja : 0,
+      hayStock: p.stock !== false && (p.cantidad > 0 || !lleva),
+      unidades: lleva ? Math.max(0, p.cantidad) : null,
+      destacado: !!p.destacado,
+      variantes: p.variantes,
+      foto: img,
+      link: SITE_URL + "/producto/" + slugWeb(p.nombre) + "/",
+    });
+  }
+  return { actualizado: Utilities.formatDate(new Date(), "GMT-3", "yyyy-MM-dd HH:mm"), descuentoTransferencia: "10%", productos: out };
+}
+
+// Ventas agregadas por día y unidades por producto. ?dias=N (1 a 180, por defecto 30).
+function oficinaVentas(p) {
+  var dias = Math.min(180, Math.max(1, Math.floor(Number(p && p.dias) || 30)));
+  var desde = new Date();
+  desde.setHours(0, 0, 0, 0);
+  desde.setDate(desde.getDate() - (dias - 1));
+  var desdeTxt = Utilities.formatDate(desde, "GMT-3", "yyyy-MM-dd");
+  var pedidos = listTable("Pedidos");
+  var porDia = {};
+  var porProducto = {};
+  var total = { pedidos: 0, facturacion: 0, unidades: 0 };
+  for (var i = 0; i < pedidos.length; i++) {
+    var r = pedidos[i];
+    var fecha = String(r.fecha || "").slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || fecha < desdeTxt) continue;
+    var monto = Number(r.monto) || 0;
+    var d = porDia[fecha] || (porDia[fecha] = { fecha: fecha, pedidos: 0, facturacion: 0, unidades: 0 });
+    d.pedidos++;
+    d.facturacion += monto;
+    total.pedidos++;
+    total.facturacion += monto;
+    var items = [];
+    try { items = JSON.parse(r.items || "[]"); } catch (e) {}
+    for (var j = 0; j < items.length; j++) {
+      var it = items[j] || {};
+      var nombre = String(it.n || "").trim();
+      var q = Math.max(0, Math.floor(Number(it.q) || 0));
+      if (!nombre || !q) continue;
+      var pr = porProducto[nombre] || (porProducto[nombre] = { nombre: nombre, unidades: 0, pedidos: 0 });
+      pr.unidades += q;
+      pr.pedidos++;
+      d.unidades += q;
+      total.unidades += q;
+    }
+  }
+  var listaDias = Object.keys(porDia).sort().map(function (k) { return porDia[k]; });
+  var listaProd = Object.keys(porProducto).map(function (k) { return porProducto[k]; })
+    .sort(function (a, b) { return b.unidades - a.unidades; });
+  return { desde: desdeTxt, dias: dias, total: total, porDia: listaDias, porProducto: listaProd };
 }
 
 function redesAprobar(p) {
