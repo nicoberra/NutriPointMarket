@@ -143,7 +143,7 @@ const items = (arr) => JSON.stringify(arr);
 
 /* --------------------------------- Pruebas -------------------------------- */
 console.log("Versión y lecturas");
-check("version v24", call({ action: "version" }).version === "v24");
+check("version v25", call({ action: "version" }).version === "v25");
 const l1 = call({ action: "productos_list" });
 check("productos_list público sin costos", l1.ok && l1.data.length === 5 && !("costo" in l1.data[0]));
 const hitsAntes = cacheHits;
@@ -1078,6 +1078,23 @@ console.log("Redes: subir al Drive por partes y conexión con la oficina (v23)")
   check("sacar una", r.ok && JSON.parse(oficina[oficina.length - 1].opt.payload).action === "reject", r);
   check("sacar sin ids no hace nada", !call({ action: "redes_aprobar", token: tok, accion: "reject", todas: "1" }).ok);
   check("sin token no llega a la oficina", call({ action: "redes_estado" }).error === "auth");
+
+  // v25: calendario por mes y lectura para la oficina.
+  r = post({ action: "redes_estado", mes: "2026-12" });
+  check("calendario: pide el mes a la oficina", r.ok && /\?mes=2026-12$/.test(oficina[oficina.length - 1].url), oficina[oficina.length - 1].url);
+  check("calendario: mes inválido no llega a la oficina", !post({ action: "redes_estado", mes: "2026-13&x=1" }).ok);
+  r = call({ action: "oficina_productos" });
+  check("oficina_productos sin clave: auth", r.error === "auth", r);
+  check("oficina_productos con clave mala: auth", call({ action: "oficina_productos", clave_oficina: "CLAVE-OFICINA-MAL" }).error === "auth");
+  r = call({ action: "oficina_productos", clave_oficina: "CLAVE-OFICINA-PRUEBA" });
+  const prod0 = r.ok && r.data.productos[0];
+  check("oficina_productos con clave: precio web, transferencia, stock y link", r.ok && prod0 && prod0.precioWeb > 0 && prod0.precioTransferencia > 0 && /^https:\/\/suplemarket\.com\.ar\/producto\/[a-z0-9-]+\/$/.test(prod0.link), prod0);
+  check("  ...sin costos ni análisis", !/costo|analisis/i.test(JSON.stringify(r.data)), r.data && r.data.productos[0]);
+  r = call({ action: "oficina_ventas", clave_oficina: "CLAVE-OFICINA-PRUEBA", dias: "3650" });
+  check("oficina_ventas con clave: totales por día y producto", r.ok && r.data.dias === 180 && Array.isArray(r.data.porDia) && Array.isArray(r.data.porProducto), r);
+  console.log("    ventas de prueba:", JSON.stringify(r.data.total), r.data.porProducto.length, "productos");
+  check("  ...sin datos de clientes ni pagos", !/telefono|email|cliente|pago|comprobante|cupon|club/i.test(JSON.stringify(r.data)), r.data);
+  check("oficina_ventas sin clave: auth", call({ action: "oficina_ventas" }).error === "auth");
   delete props.OFICINA_CRM_KEY; delete props.REDES_CARPETA_ID;
 
   ctx.DriveApp = driveOrig; ctx.UrlFetchApp.fetch = fetchOrig; ctx.Utilities.getUuid = uuidOrig;
@@ -1097,6 +1114,30 @@ console.log("Análisis de precio (v24)");
   const k = ctx.__keysOf("Productos");
   const fila = book.sheets.Productos.rows.find((x) => x[0] === "Shaker");
   check("guardar el precio desde el CRM no borra el análisis", r.ok && fila[k.indexOf("analisisPrecio")] === an && Number(fila[k.indexOf("precio")]) === 45000, r);
+}
+
+console.log("Editar un pedido sin tocar los productos no mueve el stock (v25)");
+{
+  const kP = ctx.keysOf("Pedidos");
+  const fila = (id) => book.sheets.Pedidos.rows.find((r) => r[0] === id);
+  const c0 = cant(CR);
+  ctx.addRow("Pedidos", { id: "idEDIT1", cliente: "Prueba", pago: "Transferencia", monto: "50000", items: JSON.stringify([{ n: CR, q: 2, cv: { X: "Y" } }]) });
+  check("pedido nuevo: descuenta 2", cant(CR) === c0 - 2, [cant(CR), c0]);
+  // El CRM manda los mismos productos re-armados (con v vacío, sin cv) y descontado "no".
+  ctx.updateRow("Pedidos", "idEDIT1", { pago: "Efectivo", monto: "48000", items: JSON.stringify([{ n: CR, v: "", q: 2 }]), descontado: "no" });
+  check("cambiar la forma de pago: el stock no se mueve", cant(CR) === c0 - 2, [cant(CR), c0 - 2]);
+  check("  ...sigue marcado como descontado", fila("idEDIT1")[kP.indexOf("descontado")] === "sí", fila("idEDIT1")[kP.indexOf("descontado")]);
+  check("  ...conserva los productos guardados (con sus variantes de combo)", /"cv"/.test(fila("idEDIT1")[kP.indexOf("items")]), fila("idEDIT1")[kP.indexOf("items")]);
+  check("  ...y se guardó la forma de pago nueva", fila("idEDIT1")[kP.indexOf("pago")] === "Efectivo");
+  ctx.aprobarPedido("idEDIT1");
+  check("aprobar el pago después: no vuelve a descontar", cant(CR) === c0 - 2, [cant(CR), c0 - 2]);
+  ctx.updateRow("Pedidos", "idEDIT1", { estado: "entregado", cobrado: "sí", descontado: "no" });
+  check("cambiar estado o cobrado: no toca el stock ni el descontado", cant(CR) === c0 - 2 && fila("idEDIT1")[kP.indexOf("descontado")] === "sí");
+  ctx.updateRow("Pedidos", "idEDIT1", { items: JSON.stringify([{ n: CR, v: "", q: 3 }]), descontado: "no" });
+  check("cambiar la cantidad de 2 a 3: descuenta solo 1 más", cant(CR) === c0 - 3, [cant(CR), c0 - 3]);
+  check("  ...mantiene las variantes de combo del mismo producto", /"cv"/.test(fila("idEDIT1")[kP.indexOf("items")]), fila("idEDIT1")[kP.indexOf("items")]);
+  ctx.deleteRow("Pedidos", "idEDIT1");
+  check("borrar el pedido: repone lo descontado", cant(CR) === c0, [cant(CR), c0]);
 }
 
 console.log("Copias automáticas");

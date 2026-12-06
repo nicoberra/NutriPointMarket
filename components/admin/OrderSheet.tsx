@@ -158,7 +158,9 @@ export function OrderSheet({
       montoEnvio: envioNum > 0 ? String(envioNum) : "",
       notas: notas.trim(),
       items: JSON.stringify(items),
-      descontado: "no",
+      // "Descontado" lo maneja el servidor: al editar no se manda (si iba en "no",
+      // después se volvía a descontar el stock).
+      ...(editing ? {} : { descontado: "no" }),
       cobrado: cobrado ? "sí" : "no",
     });
   };
