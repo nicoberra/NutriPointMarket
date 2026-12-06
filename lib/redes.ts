@@ -170,3 +170,73 @@ export async function subirPieza(
   progreso(1);
   return { ok: true, nombre: String(fin.nombre || p.nombre) };
 }
+
+/* ------------------------ Calendario del mes (oficina) ------------------------ */
+
+const AR_TZ = "America/Argentina/Buenos_Aires";
+
+/** Día de Argentina (AAAA-MM-DD) de una fecha. */
+export function diaArgentina(v: string | Date = new Date()): string {
+  const d = typeof v === "string" ? new Date(v) : v;
+  if (Number.isNaN(d.getTime())) return "";
+  return new Intl.DateTimeFormat("en-CA", { timeZone: AR_TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+}
+
+/** Hora de Argentina (HH:MM) de una fecha. */
+export function horaArgentina(v: string | null): string {
+  if (!v) return "Sin hora";
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return "Sin hora";
+  return new Intl.DateTimeFormat("es-AR", { timeZone: AR_TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
+}
+
+export interface CalendarioMes {
+  /** AAAA-MM */
+  month: string;
+  /** Hoy en Argentina (AAAA-MM-DD). */
+  today: string;
+  /** Piezas de cada día (AAAA-MM-DD), en orden de hora. */
+  days: Record<string, PiezaOficina[]>;
+  /**
+   * false: el backend todavía no manda el mes entero (?mes=) y se arma con lo
+   * que ya trae el estado (lo que espera el OK, lo programado de los próximos
+   * 14 días y lo último publicado).
+   */
+  completo: boolean;
+}
+
+/** Arma el mes con el estado general de la oficina (cuando no llega el mes entero). */
+export function mesDesdeEstado(estado: EstadoOficina | null | undefined, mes: string): CalendarioMes {
+  const vistas = new Set<string>();
+  const days: Record<string, PiezaOficina[]> = {};
+  for (const p of [...(estado?.recent ?? []), ...(estado?.upcoming ?? []), ...(estado?.pending ?? [])]) {
+    if (!p.when || vistas.has(p.id)) continue;
+    const d = diaArgentina(p.when);
+    if (!d.startsWith(mes)) continue;
+    vistas.add(p.id);
+    (days[d] ??= []).push(p);
+  }
+  for (const lista of Object.values(days)) lista.sort((a, b) => Date.parse(a.when ?? "") - Date.parse(b.when ?? ""));
+  return { month: mes, today: diaArgentina(), days, completo: false };
+}
+
+/**
+ * Calendario de un mes (AAAA-MM): pide a la oficina, por el Apps Script, el mes
+ * día por día (GET /api/crm-bridge?mes=AAAA-MM). Si el Apps Script todavía no
+ * reenvía el mes, responde el estado general y el mes se arma con eso.
+ */
+export async function calendarioOficina(
+  mes: string,
+): Promise<{ ok: boolean; data?: CalendarioMes; estado?: EstadoOficina; error?: string }> {
+  const r = (await api<unknown>("redes_estado", { mes }, 40000).catch(() => ({ ok: false, error: "Sin conexión o tardó demasiado" }))) as Res<unknown>;
+  if (r.ok === false) return { ok: false, error: String(r.error || "No se pudo leer la oficina") };
+  const data = (r.data ?? {}) as Partial<CalendarioMes> & Partial<EstadoOficina>;
+  if (data.days && typeof data.days === "object") {
+    return {
+      ok: true,
+      data: { month: data.month || mes, today: data.today || diaArgentina(), days: data.days as Record<string, PiezaOficina[]>, completo: true },
+    };
+  }
+  const estado = data as EstadoOficina;
+  return { ok: true, data: mesDesdeEstado(estado, mes), estado };
+}
