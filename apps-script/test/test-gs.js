@@ -143,7 +143,7 @@ const items = (arr) => JSON.stringify(arr);
 
 /* --------------------------------- Pruebas -------------------------------- */
 console.log("Versión y lecturas");
-check("version v25", call({ action: "version" }).version === "v25");
+check("version v26", call({ action: "version" }).version === "v26");
 const l1 = call({ action: "productos_list" });
 check("productos_list público sin costos", l1.ok && l1.data.length === 5 && !("costo" in l1.data[0]));
 const hitsAntes = cacheHits;
@@ -970,6 +970,10 @@ console.log("Redes: subir al Drive por partes y conexión con la oficina (v23)")
     if (url.indexOf("crm-bridge") !== -1) {
       oficina.push({ url, opt });
       if (opt.headers.Authorization !== "Bearer CLAVE-OFICINA-PRUEBA") return { getResponseCode: () => 401, getContentText: () => JSON.stringify({ error: "Clave inválida" }) };
+      if (url.indexOf("/chat") !== -1) {
+        if (opt.method === "post") return { getResponseCode: () => 202, getContentText: () => JSON.stringify({ conversationId: "c1", id: "m1" }) };
+        return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ conversationId: "c1", pensando: false, messages: [{ id: "m2", role: "agent", author: "Director", content: "Hola", createdAt: "2026-12-07T20:00:00Z" }] }) };
+      }
       if (opt.method === "post") return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ approved: 2 }) };
       return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ counts: { pending: 1 }, pending: [{ id: "q1", label: "Historia" }], upcoming: [], recent: [] }) };
     }
@@ -1095,6 +1099,19 @@ console.log("Redes: subir al Drive por partes y conexión con la oficina (v23)")
   console.log("    ventas de prueba:", JSON.stringify(r.data.total), r.data.porProducto.length, "productos");
   check("  ...sin datos de clientes ni pagos", !/telefono|email|cliente|pago|comprobante|cupon|club/i.test(JSON.stringify(r.data)), r.data);
   check("oficina_ventas sin clave: auth", call({ action: "oficina_ventas" }).error === "auth");
+  // v26: chat con el Director (la respuesta 202 también vale).
+  r = post({ action: "redes_chat_enviar", mensaje: "¿Qué sale mañana?" });
+  const ultChat = oficina[oficina.length - 1];
+  check("chat: manda el mensaje a /chat por POST", r.ok && r.data.conversationId === "c1" && /\/chat$/.test(ultChat.url) && JSON.parse(ultChat.opt.payload).message === "¿Qué sale mañana?" && !("conversationId" in JSON.parse(ultChat.opt.payload)), r);
+  r = post({ action: "redes_chat_enviar", mensaje: "Otra", conversacion: "c1" });
+  check("chat: sigue la conversación", r.ok && JSON.parse(oficina[oficina.length - 1].opt.payload).conversationId === "c1", r);
+  check("chat: mensaje vacío no sale", !post({ action: "redes_chat_enviar", mensaje: "  " }).ok);
+  check("chat: mensaje de más de 4000 no sale", !post({ action: "redes_chat_enviar", mensaje: "x".repeat(4001) }).ok);
+  r = call({ action: "redes_chat_leer", token: tok, conversacion: "c1" });
+  check("chat: lee la conversación", r.ok && r.data.messages[0].content === "Hola" && /\/chat\?conversationId=c1$/.test(oficina[oficina.length - 1].url), r);
+  check("chat: conversación inválida no llega a la oficina", !call({ action: "redes_chat_leer", token: tok, conversacion: "c1&x=1" }).ok);
+  check("chat: sin token no llega a la oficina", call({ action: "redes_chat_leer" }).error === "auth" && call({ action: "redes_chat_enviar", mensaje: "hola" }).error === "auth");
+  check("  ...y nunca devuelve la clave", JSON.stringify(r).indexOf("CLAVE-OFICINA") === -1);
   delete props.OFICINA_CRM_KEY; delete props.REDES_CARPETA_ID;
 
   ctx.DriveApp = driveOrig; ctx.UrlFetchApp.fetch = fetchOrig; ctx.Utilities.getUuid = uuidOrig;
