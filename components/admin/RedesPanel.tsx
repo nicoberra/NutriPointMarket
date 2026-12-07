@@ -14,6 +14,7 @@ import {
   motivoFalla,
 } from "@/lib/redes";
 import { RedesCalendario } from "./RedesCalendario";
+import { RedesChat } from "./RedesChat";
 import { useConfirm } from "./useConfirm";
 
 /**
@@ -21,14 +22,16 @@ import { useConfirm } from "./useConfirm";
  * - Para aprobar: lo que espera tu OK (aprobar, sacar o aprobar todo).
  * - Calendario: el mes como en la oficina (RedesCalendario). Publicado: lo último que salió.
  * - Subir: historias, posteos y reels al Drive; la oficina los importa cada hora.
+ * - Chat: hablar con el Director de la oficina (RedesChat).
  */
-type Vista = "aprobar" | "calendario" | "publicado" | "subir";
+type Vista = "aprobar" | "calendario" | "publicado" | "subir" | "chat";
 
 const VISTAS: { id: Vista; label: string }[] = [
   { id: "aprobar", label: "Aprobar" },
   { id: "calendario", label: "Calendario" },
   { id: "publicado", label: "Publicado" },
   { id: "subir", label: "Subir" },
+  { id: "chat", label: "Chat" },
 ];
 
 const fechaHora = (iso: string | null) => {
@@ -64,11 +67,11 @@ export function RedesPanel({ onToast }: { onToast: (t: string) => void }) {
   return (
     <div className="space-y-4">
       {/* Selector de vista: se desliza el fondo del activo */}
-      <div className="relative grid grid-cols-4 rounded-2xl bg-white p-1 shadow-soft" role="tablist">
+      <div className="relative grid grid-cols-5 rounded-2xl bg-white p-1 shadow-soft" role="tablist">
         <span
           aria-hidden
           className="pointer-events-none absolute inset-y-1 left-1 rounded-xl bg-primary transition-transform duration-200 ease-move motion-reduce:transition-none"
-          style={{ width: "calc((100% - 0.5rem) / 4)", transform: `translateX(${VISTAS.findIndex((v) => v.id === vista) * 100}%)` }}
+          style={{ width: `calc((100% - 0.5rem) / ${VISTAS.length})`, transform: `translateX(${VISTAS.findIndex((v) => v.id === vista) * 100}%)` }}
         />
         {VISTAS.map((v) => (
           <button
@@ -90,7 +93,7 @@ export function RedesPanel({ onToast }: { onToast: (t: string) => void }) {
         ))}
       </div>
 
-      {vista !== "subir" && error && !cargando && (
+      {vista !== "subir" && vista !== "chat" && error && !cargando && (
         <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
           <p className="font-bold">No se pudo conectar con la oficina</p>
           <p className="mt-1 text-xs leading-relaxed">{error}</p>
@@ -114,6 +117,7 @@ export function RedesPanel({ onToast }: { onToast: (t: string) => void }) {
         {vista === "calendario" && <Calendario estado={estado} recargar={cargar} onToast={onToast} />}
         {vista === "publicado" && <Publicado piezas={estado?.recent ?? []} cargando={cargando} />}
         {vista === "subir" && <Subir onToast={onToast} />}
+        {vista === "chat" && <RedesChat onToast={onToast} />}
       </div>
     </div>
   );

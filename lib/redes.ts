@@ -181,6 +181,46 @@ export async function subirPieza(
   return { ok: true, nombre: String(fin.nombre || p.nombre) };
 }
 
+/* ------------------------ Chat con el Director (oficina) ------------------------ */
+
+export interface MensajeChat {
+  id: string;
+  role: "owner" | "agent";
+  author?: string | null;
+  content: string;
+  createdAt: string;
+}
+
+export interface ConversacionChat {
+  conversationId: string | null;
+  /** true mientras el Director arma la respuesta (deja de marcarse a los 5 min). */
+  pensando: boolean;
+  messages: MensajeChat[];
+}
+
+/** Manda un mensaje al Director. Sin conversación, abre una nueva. */
+export async function chatEnviar(
+  mensaje: string,
+  conversacion?: string | null,
+): Promise<{ ok: boolean; conversationId?: string; error?: string }> {
+  const r = await post<{ conversationId?: string }>({ action: "redes_chat_enviar", mensaje, conversacion: conversacion || "" }, 40000);
+  if (r.ok === false) return { ok: false, error: String(r.error || "No se pudo mandar el mensaje") };
+  return { ok: true, conversationId: r.data?.conversationId ? String(r.data.conversationId) : undefined };
+}
+
+/** La conversación (sin id: la última abierta desde el CRM), con los últimos 50 mensajes. */
+export async function chatLeer(conversacion?: string | null): Promise<{ ok: boolean; data?: ConversacionChat; error?: string }> {
+  const params: Record<string, string> = {};
+  if (conversacion) params.conversacion = conversacion;
+  const r = (await api<ConversacionChat>("redes_chat_leer", params, 30000).catch(() => ({ ok: false, error: "Sin conexión o tardó demasiado" }))) as Res<ConversacionChat>;
+  if (r.ok === false) return { ok: false, error: String(r.error || "No se pudo leer el chat") };
+  const d = (r.data ?? {}) as Partial<ConversacionChat>;
+  return {
+    ok: true,
+    data: { conversationId: d.conversationId ?? null, pensando: Boolean(d.pensando), messages: Array.isArray(d.messages) ? d.messages : [] },
+  };
+}
+
 /* ------------------------ Calendario del mes (oficina) ------------------------ */
 
 const AR_TZ = "America/Argentina/Buenos_Aires";
