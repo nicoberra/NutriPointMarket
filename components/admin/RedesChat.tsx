@@ -35,7 +35,7 @@ export function RedesChat({ onToast }: { onToast: (t: string) => void }) {
       setMensajes(r.data.messages);
       setPensando(r.data.pensando);
       setError("");
-    } else setError(r.error || "No se pudo leer el chat");
+    } else setError(r.error === "auth" ? "Tu sesión del CRM venció: volvé a entrar." : r.error || "No se pudo leer el chat");
     setCargando(false);
   }, []);
 
