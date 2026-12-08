@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Product } from "@/lib/types";
 import { useProducts } from "@/context/ProductsContext";
+import { useCategories } from "@/context/CategoriesContext";
 import { formatPrice } from "@/lib/format";
 import { brandName } from "@/data/brands";
 import { CloseIcon, PlusIcon, TrashIcon } from "@/components/Icons";
@@ -10,6 +11,7 @@ import { useDollar, costToPesos } from "./AdminProducts";
 import { vendePorCaja } from "@/lib/stock";
 import { MoneyInput } from "./MoneyInput";
 import { listPrice } from "@/lib/config";
+import { ProductPicker } from "./ProductPicker";
 
 type Row = Record<string, string>;
 type Pago = "Transferencia" | "Efectivo" | "Mercado Pago";
@@ -45,6 +47,8 @@ export function OrderSheet({
   onSave: (r: Row) => void;
 }) {
   const { products } = useProducts();
+  const { categories } = useCategories();
+  const [picker, setPicker] = useState(false);
   const dollar = useDollar();
   const [cliente, setCliente] = useState(initial?.cliente ?? "");
   const [telefono, setTelefono] = useState(initial?.telefono ?? "");
@@ -113,7 +117,27 @@ export function OrderSheet({
   const envioNum = Number(montoEnvio) || 0;
   const total = subtotal + envioNum;
 
-  const addLine = () => setLines((ls) => [...ls, { pid: "", variant: "", qty: 1 }]);
+  const addLine = () => setPicker(true);
+  // Desde el selector: si el producto ya está en el pedido suma una unidad; si no, agrega el renglón.
+  const agregar = (p: Product) =>
+    setLines((ls) => {
+      const i = ls.findIndex((l) => l.pid === p.id);
+      if (i >= 0) return ls.map((l, j) => (j === i ? { ...l, qty: l.qty + 1 } : l));
+      return [...ls, { pid: p.id, variant: p.flavors[0] ?? "", qty: 1 }];
+    });
+  // Otro renglón del mismo producto con el primer sabor que todavía no esté en el pedido.
+  const otroSabor = (i: number) =>
+    setLines((ls) => {
+      const p = byId.get(ls[i].pid);
+      const usados = new Set(ls.filter((l) => l.pid === ls[i].pid).map((l) => l.variant));
+      const libre = p?.flavors.find((fl) => !usados.has(fl)) ?? p?.flavors[0] ?? "";
+      return [...ls.slice(0, i + 1), { pid: ls[i].pid, variant: libre, qty: 1 }, ...ls.slice(i + 1)];
+    });
+  const cantidades = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const l of lines) m.set(l.pid, (m.get(l.pid) ?? 0) + l.qty);
+    return m;
+  }, [lines]);
   const incompleto = lines.length === 0 || lines.some((l) => !byId.get(l.pid));
   const setLine = (i: number, patch: Partial<Line>) =>
     setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
@@ -243,7 +267,7 @@ export function OrderSheet({
                 onClick={addLine}
                 className="w-full rounded-xl border border-dashed border-line bg-white py-4 text-sm font-semibold text-primary"
               >
-                + Elegir el primer producto
+                + Elegir productos
               </button>
             ) : (
               <ul className="space-y-2">
@@ -253,23 +277,19 @@ export function OrderSheet({
                   return (
                     <li key={i} className="rounded-xl border border-line bg-white p-3">
                       <div className="flex items-start gap-2">
-                        <select
-                          value={l.pid}
-                          onChange={(e) => {
-                            const np = byId.get(e.target.value);
-                            setLine(i, { pid: e.target.value, variant: np?.flavors[0] ?? "", caja: false });
-                          }}
-                          className="input h-11 min-w-0 flex-1 text-sm"
-                        >
-                          <option value="">Seleccionar producto…</option>
-                          {sorted.map((op) => (
-                            <option key={op.id} value={op.id}>
-                              {op.brand ? `${brandName(op.brand)} · ` : ""}
-                              {op.name}
-                              {op.inStock === false ? " (sin stock)" : ""}
-                            </option>
-                          ))}
-                        </select>
+                        {p?.image ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={p.image} alt="" className="h-11 w-11 shrink-0 rounded-lg border border-line bg-white object-contain" />
+                        ) : (
+                          <span aria-hidden className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-line bg-white">📦</span>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          {p?.brand && <p className="truncate text-[10px] font-bold uppercase tracking-wide text-primary">{brandName(p.brand)}</p>}
+                          <p className="line-clamp-2 text-sm font-semibold leading-snug text-ink">
+                            {p?.name ?? "Producto"}
+                            {p?.inStock === false && <span className="font-normal text-sale"> (sin stock)</span>}
+                          </p>
+                        </div>
                         <button
                           type="button"
                           onClick={() => removeLine(i)}
@@ -292,6 +312,15 @@ export function OrderSheet({
                               </option>
                             ))}
                           </select>
+                        )}
+                        {flavors.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => otroSabor(i)}
+                            className="h-10 shrink-0 rounded-lg border border-dashed border-line px-2 text-xs font-bold text-primary"
+                          >
+                            + sabor
+                          </button>
                         )}
                         {p && vendePorCaja(p) && (
                           <div className="flex overflow-hidden rounded-lg border border-line text-xs font-bold">
@@ -413,6 +442,16 @@ export function OrderSheet({
           </button>
         </div>
       </form>
+      {picker && (
+        <ProductPicker
+          productos={sorted}
+          categorias={categories}
+          precio={(p) => unitPrice(p)}
+          cantidades={cantidades}
+          onAgregar={agregar}
+          onCerrar={() => setPicker(false)}
+        />
+      )}
     </div>
   );
 }
