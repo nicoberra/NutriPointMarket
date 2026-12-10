@@ -143,7 +143,7 @@ const items = (arr) => JSON.stringify(arr);
 
 /* --------------------------------- Pruebas -------------------------------- */
 console.log("Versión y lecturas");
-check("version v26", call({ action: "version" }).version === "v26");
+check("version v27", call({ action: "version" }).version === "v27");
 const l1 = call({ action: "productos_list" });
 check("productos_list público sin costos", l1.ok && l1.data.length === 5 && !("costo" in l1.data[0]));
 const hitsAntes = cacheHits;
@@ -1155,6 +1155,80 @@ console.log("Editar un pedido sin tocar los productos no mueve el stock (v25)");
   check("  ...mantiene las variantes de combo del mismo producto", /"cv"/.test(fila("idEDIT1")[kP.indexOf("items")]), fila("idEDIT1")[kP.indexOf("items")]);
   ctx.deleteRow("Pedidos", "idEDIT1");
   check("borrar el pedido: repone lo descontado", cant(CR) === c0, [cant(CR), c0]);
+}
+
+console.log("Errores silenciosos de stock (v27)");
+{
+  const P = book.sheets.Productos;
+  const add = (o) => P.rows.push(rowFrom("Productos", o));
+  add({ nombre: "Keto", categoria: "Pancakes", precio: 10000, stock: "sí", cantidad: 10, variantes: "Chocolate:5, Vainilla:5" });
+  add({ nombre: "Combo Keto", categoria: "Combos", precio: 19000, stock: "sí", cantidad: 0, combo: JSON.stringify([{ n: "Keto", v: "Chocolate", q: 1 }, { n: "Keto", q: 1 }]) });
+  add({ nombre: "Barrita", categoria: "Barras", precio: 2000, stock: "sí", cantidad: "", variantes: "Choco:3, Coco:2" });
+  add({ nombre: "Cafe", categoria: "Otros", precio: 9000, stock: "no", cantidad: 0 });
+  add({ nombre: "Pausado", categoria: "Otros", precio: 9000, stock: "no", cantidad: 5 });
+  const kPr = ctx.keysOf("Pedidos");
+  const filaP = (id) => book.sheets.Pedidos.rows.find((r) => r[0] === id);
+
+  ctx.addRow("Pedidos", { id: "idS1", cliente: "Prueba", pago: "Efectivo", monto: "19000", items: JSON.stringify([{ n: "Combo Keto", q: 1, cv: { Keto: "Vainilla" } }]) });
+  check("combo con sabor fijo: descuenta 1 Chocolate (fijo) y 1 Vainilla (elegido)", prod("Keto").variantes === "Chocolate:4, Vainilla:4", prod("Keto").variantes);
+  let err = "";
+  try { ctx.verificarStock([{ n: "Combo Keto", q: 1, cv: { Keto: "Vainilla" } }, { n: "Keto", v: "Chocolate", q: 4 }]); } catch (e) { err = e.message; }
+  check("  ...y la validación cuenta el sabor fijo (no la elección)", /Chocolate/.test(err), err);
+
+  ctx.addRow("Pedidos", { id: "idS2", cliente: "Prueba", pago: "Efectivo", monto: "1000", items: JSON.stringify([{ n: "Tape", q: 1 }]) });
+  check("producto sin cantidad cargada: vender no lo deja sin stock", prod("Tape").stock === "sí" && prod("Tape").cantidad === "", prod("Tape"));
+  ctx.addRow("Pedidos", { id: "idS3", cliente: "Prueba", pago: "Efectivo", monto: "2000", items: JSON.stringify([{ n: "Barrita", v: "Choco", q: 1 }]) });
+  check("sabores con cantidad y total vacío: baja el sabor y sigue con stock", prod("Barrita").variantes === "Choco:2, Coco:2" && prod("Barrita").stock === "sí", prod("Barrita"));
+  ctx.deleteRow("Pedidos", "idS2");
+  check("  ...borrar ese pedido no inventa cantidad", prod("Tape").cantidad === "", prod("Tape"));
+
+  err = "";
+  try { ctx.addRow("Pedidos", { id: "idS4", cliente: "Prueba", pago: "Efectivo", monto: "1", items: JSON.stringify([{ n: "Barrita", v: "Coco", q: 3 }]) }); } catch (e) { err = e.message; }
+  check("pedido del CRM que se pasa del stock del sabor: se rechaza", /Solo quedan 2/.test(err) && !filaP("idS4") && prod("Barrita").variantes === "Choco:2, Coco:2", [err, prod("Barrita")]);
+  err = "";
+  try { ctx.verificarStock([{ n: "WHEY PROTEIN TRUE MADE 1kg", v: "Frutilla", q: 1 }]); } catch (e) { err = e.message; }
+  check("sabor que ya no existe: no se vende", /Frutilla/.test(err), err);
+  err = "";
+  try { ctx.verificarStock([{ n: "Producto Fantasma", q: 1 }]); } catch (e) { err = e.message; }
+  check("producto que no existe: no se vende", /no disponible/.test(err), err);
+
+  ctx.addRow("Pedidos", { id: "idS5", cliente: "Prueba", pago: "Efectivo", monto: "4000", items: JSON.stringify([{ n: "Barrita", v: "Coco", q: 1 }]) });
+  err = "";
+  try { ctx.updateRow("Pedidos", "idS5", { items: JSON.stringify([{ n: "Barrita", v: "Coco", q: 5 }]) }); } catch (e) { err = e.message; }
+  check("editar un pedido pasándose del stock: se rechaza y el stock queda igual", /Solo quedan/.test(err) && prod("Barrita").variantes === "Choco:2, Coco:1", [err, prod("Barrita")]);
+  ctx.updateRow("Pedidos", "idS5", { items: JSON.stringify([{ n: "Barrita", v: "Coco", q: 2 }]) });
+  check("  ...editarlo dentro del stock: descuenta la diferencia", prod("Barrita").variantes === "Choco:2, Coco:0", prod("Barrita"));
+
+  ctx.addRow("Compras", { id: "cS1", proveedor: "X", monto: "1", items: JSON.stringify([{ n: "Cafe", q: 10 }]) });
+  check("compra de un producto agotado: arranca el conteo y vuelve a tener stock", prod("Cafe").cantidad === 10 && prod("Cafe").stock === "sí", prod("Cafe"));
+  ctx.addRow("Pedidos", { id: "idS6", cliente: "Prueba", pago: "Efectivo", monto: "1", items: JSON.stringify([{ n: "Cafe", q: 8 }]) });
+  ctx.updateRow("Compras", "cS1", { items: JSON.stringify([{ n: "Cafe", q: 11 }]) });
+  check("corregir la compra de 10 a 11 con 8 vendidos: quedan 3 (no 11)", prod("Cafe").cantidad === 3, prod("Cafe"));
+  err = "";
+  try { ctx.addRow("Compras", { id: "cS2", proveedor: "X", monto: "1", items: JSON.stringify([{ n: "Cafe Viejo", q: 4 }]) }); } catch (e) { err = e.message; }
+  check("compra de un producto que no está: avisa y no se guarda como sumada", /No encuentro/.test(err) && !book.sheets.Compras.rows.find((r) => r[0] === "cS2"), err);
+  ctx.addRow("Compras", { id: "cS3", proveedor: "X", monto: "1", items: JSON.stringify([{ n: "Keto", v: "Frutilla", q: 4 }]) });
+  check("compra de un sabor nuevo: se agrega a la lista con su cantidad", prod("Keto").variantes === "Chocolate:4, Vainilla:4, Frutilla:4", prod("Keto").variantes);
+
+  ctx.ajustarProducto("Pausado", 1, "", null, +1);
+  check("producto pausado a mano: reponer no lo reactiva", prod("Pausado").stock === "no" && prod("Pausado").cantidad === 6, prod("Pausado"));
+
+  ctx.productoRename("Cafe", "Cafe Premium");
+  check("renombrar: actualiza los productos de pedidos y compras", /Cafe Premium/.test(filaP("idS6")[kPr.indexOf("items")]), filaP("idS6")[kPr.indexOf("items")]);
+  const r6 = ctx.deleteRow("Pedidos", "idS6");
+  check("  ...y borrar el pedido viejo repone en el producto renombrado", prod("Cafe Premium").cantidad === 11 && !r6.noRepuesto, [prod("Cafe Premium"), r6]);
+
+  book.sheets.Pedidos.rows.push(rowFrom("Pedidos", { id: "idVieja", cliente: "MP", pago: "Mercado Pago", monto: "9000", estado: "pendiente de pago", descontado: "sí", fecha: "2020-01-01 10:00", items: JSON.stringify([{ n: "Cafe Premium", q: 2 }]) }));
+  ctx.addRow("Pedidos", { id: "idS7", cliente: "Prueba", pago: "Efectivo", monto: "1", items: JSON.stringify([{ n: "Tape", q: 1 }]) });
+  check("MP sin pagar más de 48 h: se repone el stock y pasa a vencido", prod("Cafe Premium").cantidad === 13 && filaP("idVieja")[kPr.indexOf("estado")] === "vencido" && filaP("idVieja")[kPr.indexOf("descontado")] === "no", [prod("Cafe Premium"), filaP("idVieja")[kPr.indexOf("estado")]]);
+
+  const nCli = book.sheets.Clientes.rows.length;
+  ctx.addRow("Clientes", { nombre: "Ana Gomez", telefono: "1155550001" });
+  ctx.addRow("Clientes", { nombre: "Ana Gomez", telefono: "1155550002" });
+  check("dos clientes con el mismo nombre y distinto teléfono: no se pisan", book.sheets.Clientes.rows.length === nCli + 2, book.sheets.Clientes.rows.length - nCli);
+
+  ctx.updateRow("Pedidos", "idS7", { montoEnvio: "", notas: "" });
+  check("editar un pedido: un campo borrado queda vacío", filaP("idS7")[kPr.indexOf("notas")] === "", filaP("idS7")[kPr.indexOf("notas")]);
 }
 
 console.log("Copias automáticas");

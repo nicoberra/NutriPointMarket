@@ -21,7 +21,8 @@ export function cajasDisponibles(p: Product, flavor?: string): number {
   const porCaja = p.unitsPerBox ?? 0;
   if (porCaja < 2) return 0;
   const v = p.variants?.find((x) => x.name === flavor);
-  const unidades = v ? v.qty : (p.stockQty ?? 0) > 0 ? (p.stockQty as number) : null;
+  // Sabor sin cantidad propia: manda el total del producto (antes ofrecía 99 cajas).
+  const unidades = v && v.qty != null ? v.qty : (p.stockQty ?? 0) > 0 ? (p.stockQty as number) : null;
   if (unidades == null) return p.inStock === false ? 0 : 99;
   return Math.floor(Math.max(0, unidades) / porCaja);
 }

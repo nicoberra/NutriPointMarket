@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useProducts } from "@/context/ProductsContext";
 import { peekTable, ensureTable, subscribeTable } from "@/lib/tableCache";
 import { formatPrice } from "@/lib/format";
-import { pedidoCobrado } from "@/lib/caja";
+import { pedidoCobrado, cuentaComoVenta } from "@/lib/caja";
 import { UserIcon, ClipboardIcon, ChevronRightIcon } from "@/components/Icons";
 import { useCountUp } from "./useCountUp";
 import { ErrorState } from "@/components/Estados";
@@ -76,8 +76,9 @@ export function AdminDashboard({ onGo, onProducto, onToast }: {
           const esWeb = String(r.id ?? "").startsWith("ped");
           if (esWeb && esTransfer && !pagado && !String(r.comprobante ?? "").trim()) sinComprobante++;
 
-          if (amount > 0 && date) {
-            const prof = cost > 0 ? amount - cost : 0;
+          // Solo ventas reales (no MP sin pagar / vencidos / pago a revisar); el envío no es ganancia.
+          if (amount > 0 && date && cuentaComoVenta(r)) {
+            const prof = cost > 0 ? amount - num(r.montoEnvio) - cost : 0;
             if (date.getFullYear() * 12 + date.getMonth() === mk) {
               mesRev += amount;
               mesProf += prof;

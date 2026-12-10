@@ -69,6 +69,8 @@ type Changes = Partial<{
   variantes: string;
   porCaja: number;
   precioCaja: number;
+  /** Stock que la tarjeta tenía en pantalla al empezar a editar. */
+  stockAntes: { variantes: string; cantidad: number };
 }>;
 
 export function AdminProducts({ onToast, busquedaInicial = "" }: {
@@ -148,7 +150,9 @@ export function AdminProducts({ onToast, busquedaInicial = "" }: {
       // 1 = no viene en caja ("" deja el valor que tenga la planilla).
       porCaja: ch.porCaja ?? (p.unitsPerBox || ""),
       precioCaja: ch.precioCaja ?? (p.boxBasePrice || ""),
-      stockAntes: stockVisto(p),
+      // Lo que la tarjeta tenía en pantalla cuando se empezó a editar (si no, el
+      // control de "el stock cambió" comparaba contra el dato ya actualizado).
+      stockAntes: ch.stockAntes ?? stockVisto(p),
     };
     try {
       avisarGuardado(await saveProduct(row));
@@ -472,6 +476,20 @@ function ProductRow({
     );
   }, [product.basePrice, product.baseOldPrice, product.price]);
   const [cantidad, setCantidad] = useState<number | "">(product.stockQty ?? "");
+  // Stock con el que se armaron los números de la tarjeta. Cuando llega un
+  // dato nuevo (una venta, una compra, otro celu) y no se está editando, se
+  // actualizan; antes quedaban los de la primera carga y un guardado volvía a
+  // poner stock viejo (deshaciendo ventas).
+  const baseStock = useRef(stockVisto(product));
+  const editandoStock = useRef(false);
+  const claveStock = variantesDe(product) + "|" + (product.stockQty ?? "");
+  useEffect(() => {
+    if (editandoStock.current) return;
+    baseStock.current = stockVisto(product);
+    setVarQty(Object.fromEntries((product.variants ?? []).map((v) => [v.name, v.qty == null ? "" : String(v.qty)])));
+    setCantidad(product.stockQty ?? "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [claveStock]);
   const hasVars = !!(product.variants && product.variants.length);
   // Visor de fotos (tocar una foto la abre grande, con descarga).
   const [view, setView] = useState<{ src: string; label: string } | null>(null);
@@ -486,19 +504,28 @@ function ProductRow({
   const saveVarStockWith = (map: Record<string, string>) => {
     const vars = (product.variants ?? []).map((v) => {
       const q = map[v.name];
-      return q === undefined || q === "" ? v.name : `${v.name}:${Number(q) || 0}`;
+      return q === undefined || q === "" ? v.name : `${v.name}:${Math.max(0, Number(q) || 0)}`;
     });
+    const variantes = vars.join(", ");
+    const antes = baseStock.current;
+    editandoStock.current = false;
+    // Entrar y salir de un campo sin cambiar nada no guarda.
+    if (variantes === antes.variantes) return;
+    const conCantidad = (product.variants ?? []).some((v) => (map[v.name] ?? "") !== "");
     const total = (product.variants ?? []).reduce((a, v) => {
       const q = map[v.name];
-      return a + (q === undefined || q === "" ? 0 : Number(q) || 0);
+      return a + (q === undefined || q === "" ? 0 : Math.max(0, Number(q) || 0));
     }, 0);
-    onSave(product, { variantes: vars.join(", "), cantidad: total, stock: total > 0 });
+    // Sabores sin cantidad (el stock se lleva en el total): no se toca el total.
+    // Antes quedaba en 0 y el producto pasaba a "sin stock".
+    onSave(product, conCantidad ? { variantes, cantidad: total, stock: total > 0, stockAntes: antes } : { variantes, stockAntes: antes });
   };
   const saveVarStock = () => saveVarStockWith(varQty);
   // Botones − / + para ajustar rápido (ventas por fuera de la web): guarda
   // solo, con una pausa corta para no mandar un pedido por cada toque.
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bumpVar = (name: string, d: number) => {
+    editandoStock.current = true;
     const next = { ...varQty, [name]: String(Math.max(0, (Number(varQty[name]) || 0) + d)) };
     setVarQty(next);
     if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -984,9 +1011,10 @@ function ProductRow({
                   type="number"
                   inputMode="numeric"
                   value={varQty[v.name] ?? ""}
-                  onChange={(e) =>
-                    setVarQty((s) => ({ ...s, [v.name]: e.target.value }))
-                  }
+                  onChange={(e) => {
+                    editandoStock.current = true;
+                    setVarQty((s) => ({ ...s, [v.name]: e.target.value }));
+                  }}
                   onBlur={saveVarStock}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") (e.target as HTMLInputElement).blur();
@@ -1013,10 +1041,17 @@ function ProductRow({
             type="number"
             inputMode="numeric"
             value={cantidad}
-            onChange={(e) => setCantidad(e.target.value === "" ? "" : Number(e.target.value))}
+            onChange={(e) => {
+              editandoStock.current = true;
+              setCantidad(e.target.value === "" ? "" : Number(e.target.value));
+            }}
             onBlur={() => {
-              const n = cantidad === "" ? 0 : Number(cantidad);
-              onSave(product, { cantidad: n, stock: n > 0 });
+              const antes = baseStock.current;
+              editandoStock.current = false;
+              const n = cantidad === "" ? 0 : Math.max(0, Number(cantidad) || 0);
+              // Sin cambios no se guarda (antes cada salida del campo pisaba el stock).
+              if (n === antes.cantidad || (cantidad === "" && !antes.cantidad)) return;
+              onSave(product, { cantidad: n, stock: n > 0, stockAntes: antes });
             }}
             className="input h-11 text-base"
             placeholder="0"
@@ -1732,7 +1767,9 @@ export function useDollar(): number {
       const raw = localStorage.getItem("npm-dollar-blue");
       if (raw) {
         const d = JSON.parse(raw);
-        if (d && d.rate && Date.now() - d.t < 3 * 3600 * 1000) setRate(d.rate);
+        // La última cotización guardada sirve aunque sea vieja (se actualiza al
+        // toque con la de hoy): antes sin conexión los costos en USD valían 0.
+        if (d && d.rate > 0) setRate(d.rate);
       }
     } catch {
       /* ignore */

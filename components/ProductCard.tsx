@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Product } from "@/lib/types";
 import { brandName } from "@/data/brands";
 import { categoryMap } from "@/data/categories";
@@ -11,7 +11,7 @@ import { PROMO_DESTACADOS, transferPrice } from "@/lib/config";
 import { usePromoDestacados } from "@/lib/promo";
 import { useCart } from "@/context/CartContext";
 import { useProducts } from "@/context/ProductsContext";
-import { availableVariants, comboComponents, comboStockMax } from "@/lib/stock";
+import { availableVariants, comboComponents, comboStockMax, saboresConStock, sePuedeVender } from "@/lib/stock";
 import { flyToCart } from "@/lib/motion";
 import { ProductVisual } from "./ProductVisual";
 import { VariantSelect } from "./VariantSelect";
@@ -27,8 +27,9 @@ export function ProductCard({ product, priority = false }: { product: Product; p
   const hasFlavors = product.flavors.length > 0;
   // Combo: por cada producto del combo que tenga variantes, un selector en la
   // tarjeta (igual que un producto normal). Lo elegido viaja al carrito.
+  // Los renglones con sabor fijo (ej. "1 Keto Chocolate + 1 Keto Vainilla") no se eligen.
   const comboComps = comboComponents(product, allProducts).filter(
-    ({ comp }) => comp.flavors.length > 0,
+    ({ comp, v }) => !v && comp.flavors.length > 0,
   );
   const [choices, setChoices] = useState<Record<string, string>>(() =>
     Object.fromEntries(
@@ -43,7 +44,31 @@ export function ProductCard({ product, priority = false }: { product: Product; p
     comboChoices: comboComps.length ? choices : undefined,
     ...(openDrawer === false ? { openDrawer: false } : {}),
   });
-  const [flavor, setFlavor] = useState<string>(product.flavors[0] ?? "");
+  // Arranca en el primer sabor con stock (no en uno agotado).
+  const [flavor, setFlavor] = useState<string>(() => saboresConStock(product)[0] ?? product.flavors[0] ?? "");
+  // El sabor y la elección del combo salen del snapshot; cuando llegan los datos
+  // en vivo, si quedaron agotados se pasan al primero con stock (igual que la ficha).
+  useEffect(() => {
+    const conStock = saboresConStock(product);
+    if (flavor && conStock.length && !conStock.includes(flavor)) setFlavor(conStock[0]);
+    setChoices((cur) => {
+      let cambio = false;
+      const next = { ...cur };
+      for (const { comp } of comboComps) {
+        const avail = availableVariants(comp);
+        if (avail.length && !avail.includes(next[comp.name])) {
+          next[comp.name] = avail[0];
+          cambio = true;
+        }
+      }
+      return cambio ? next : cur;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [product, allProducts]);
+  // Sin stock: el producto marcado sin stock, todos los sabores agotados o el combo sin armar.
+  const agotado =
+    !sePuedeVender(product) ||
+    (!!product.combo?.length && comboStockMax(product, allProducts, choices) <= 0);
   const shape = categoryMap[product.category]?.shape ?? "tub";
   // "Última unidad": queda exactamente 1 (de la variante elegida, del combo
   // según lo elegido, o del producto si no usa variantes).
@@ -175,18 +200,18 @@ export function ProductCard({ product, priority = false }: { product: Product; p
         <div className="mt-auto space-y-2 pt-3">
           <button
             type="button"
-            disabled={product.inStock === false}
+            disabled={agotado}
             onClick={() => {
-              addItem(product, cartOpts(false));
+              addItem(product, { ...cartOpts(false), keep: true });
               router.push("/checkout");
             }}
             className="btn btn-primary btn-md w-full"
           >
-            {product.inStock === false ? "Sin stock" : "Comprar"}
+            {agotado ? "Sin stock" : "Comprar"}
           </button>
           <button
             type="button"
-            disabled={product.inStock === false}
+            disabled={agotado}
             onClick={() => {
               flyToCart(imgRef.current); // solo visual; addItem es el de siempre
               addItem(product, cartOpts());

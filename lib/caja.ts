@@ -92,3 +92,13 @@ export function calcularCaja(pedidos: Fila[], compras: Fila[]): ResultadoCaja {
   }
   return { desde, porMedio, pedidosPorMedio, total: porMedio.efectivo + porMedio.transferencia + porMedio.mercadopago, nVentas, sinMedio };
 }
+
+/**
+ * ¿El pedido cuenta como venta en Facturación? No cuentan los de Mercado Pago
+ * que todavía no se pagaron ("pendiente de pago"), los que vencieron sin pagar
+ * ni los que esperan revisión del pago: antes se sumaban como facturado.
+ */
+export function cuentaComoVenta(r: Fila): boolean {
+  const e = String(r.estado ?? "").trim().toLowerCase();
+  return e !== "pendiente de pago" && e !== "vencido" && e !== "revisar pago";
+}

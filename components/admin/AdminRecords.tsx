@@ -5,7 +5,7 @@ import { useConfirm } from "./useConfirm";
 import { OrderSheet } from "./OrderSheet";
 import { MoneyInput } from "./MoneyInput";
 import { CompraDetail, CompraSheet } from "./Compras";
-import { addRow, updateRow, deleteRow, aprobarPedido, sumarCompraAlStock, localAsset, lastApiError } from "@/lib/api";
+import { addRow, updateRow, deleteRowDetalle, aprobarPedido, sumarCompraAlStock, localAsset, lastApiError } from "@/lib/api";
 import { peekTable, fetchTable, ensureTable, subscribeTable, patchTable } from "@/lib/tableCache";
 import { useProducts } from "@/context/ProductsContext";
 import { formatPrice } from "@/lib/format";
@@ -305,11 +305,15 @@ export function AdminRecords({
 
   const toggleEstado = async (row: Row) => {
     const nuevo = row.estado === "Entregado" ? "Pendiente" : "Entregado";
+    // Un pedido cobrado por su estado ("pagado", con Cobrado vacío) dejaba de
+    // contar como cobrado al pasar a Entregado: se fija Cobrado = sí.
+    const fijarCobro = pedidoCobrado(row) && !String(row.cobrado ?? "").trim();
+    const cambios: Row = fijarCobro ? { estado: nuevo, cobrado: "sí" } : { estado: nuevo };
     setRows((prev) =>
-      prev.map((r) => (r.id === row.id ? { ...r, estado: nuevo } : r)),
+      prev.map((r) => (r.id === row.id ? { ...r, ...cambios } : r)),
     );
     try {
-      const r = await updateRow(config.tab, row.id, { estado: nuevo });
+      const r = await updateRow(config.tab, row.id, cambios);
       if (r === false) throw new Error("no ok");
     } catch {
       onToast("No se pudo cambiar el estado" + detalleError());
@@ -335,8 +339,16 @@ export function AdminRecords({
       return;
     setPedidos((prev) => prev.filter((x) => x.id !== p.id));
     try {
-      const ok = await deleteRow("Pedidos", p.id);
-      onToast(ok ? (p.descontado === "sí" ? "Pedido eliminado · stock repuesto ✓" : "Pedido eliminado ✓") : "No se pudo eliminar" + detalleError());
+      const { ok, noRepuesto } = await deleteRowDetalle("Pedidos", p.id);
+      onToast(
+        !ok
+          ? "No se pudo eliminar" + detalleError()
+          : noRepuesto.length
+            ? `Pedido eliminado · OJO: no se repuso el stock de ${noRepuesto.join(", ")} (ya no está en Productos)`
+            : p.descontado === "sí"
+              ? "Pedido eliminado · stock repuesto ✓"
+              : "Pedido eliminado ✓",
+      );
     } catch {
       onToast("Tardó demasiado: verificá si se eliminó");
       tardo.current = true;
@@ -382,16 +394,22 @@ export function AdminRecords({
         message:
           row.descontado === "sí"
             ? "El stock de sus productos se repone. No se puede deshacer."
-            : "No se puede deshacer.",
+            : config.tab === "Compras" && String(row.sumado ?? "").trim().toLowerCase() === "sí"
+              ? "Esta compra ya se sumó al stock: al borrarla se RESTAN esas unidades del stock. No se puede deshacer."
+              : "No se puede deshacer.",
       }))
     )
       return;
     setRows((prev) => prev.filter((r) => r.id !== row.id));
     try {
-      await deleteRow(config.tab, row.id);
+      const { ok, noRepuesto } = await deleteRowDetalle(config.tab, row.id);
+      // Antes no se miraba la respuesta: si fallaba igual decía "eliminado ✓".
+      if (!ok) throw new Error("no ok");
       // El backend repone el stock si el pago ya estaba aprobado (descontado).
       onToast(
-        row.descontado === "sí"
+        noRepuesto.length
+          ? `Eliminado · OJO: no se repuso el stock de ${noRepuesto.join(", ")} (ya no está en Productos)`
+          : row.descontado === "sí"
           ? "Pedido eliminado · stock repuesto ✓"
           : isClientes
             ? "Cliente eliminado ✓"
@@ -747,6 +765,10 @@ export function AdminRecords({
             montoEnvio: editOrder.montoEnvio ?? "",
             notas: editOrder.notas ?? "",
             cobrado: editOrder.cobrado ?? "",
+            estado: editOrder.estado ?? "",
+            monto: editOrder.monto ?? "",
+            costo: editOrder.costo ?? "",
+            descontado: editOrder.descontado ?? "",
           }}
           saving={saving}
           onClose={() => setEditOrder(null)}

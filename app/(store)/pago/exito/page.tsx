@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useCart } from "@/context/CartContext";
+import { guardarCupon } from "@/lib/cupon";
 import { whatsappLink } from "@/lib/config";
 import { PageBanner } from "@/components/PageBanner";
 import { CheckIcon, WhatsappIcon } from "@/components/Icons";
@@ -14,6 +15,14 @@ export default function PagoExitoPage() {
 
   useEffect(() => {
     clear(); // el pago se aprobó → vaciamos el carrito
+    // Recién ahora el cupón queda usado y la compra cerrada (si el cliente volvía
+    // de Mercado Pago sin pagar, se conservaban para reintentar).
+    guardarCupon(null);
+    try {
+      sessionStorage.removeItem("sm-intento-pedido");
+    } catch {
+      /* ignore */
+    }
     try {
       const p = new URLSearchParams(window.location.search);
       setRef(p.get("external_reference") || "");

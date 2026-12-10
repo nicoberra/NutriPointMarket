@@ -7,6 +7,7 @@ import { ChartIcon } from "@/components/Icons";
 import { EmptyState, ErrorState } from "@/components/Estados";
 import { ValorMercaderia } from "./ValorMercaderia";
 import { CajaPanel } from "./CajaPanel";
+import { cuentaComoVenta } from "@/lib/caja";
 
 /**
  * CRM · Facturación. Lee la pestaña Pedidos y arma el resumen de ventas por
@@ -14,7 +15,8 @@ import { CajaPanel } from "./CajaPanel";
  * (El beneficio/ganancia se agrega en una segunda etapa, con el costo.)
  */
 
-type Sale = { amount: number; cost: number; date: Date };
+/** envio: lo cobrado de envío (no es ganancia: se resta al calcularla). */
+type Sale = { amount: number; cost: number; envio: number; date: Date };
 
 function parseAmount(v: unknown): number {
   const n = Number(String(v ?? "").replace(/[^\d.-]/g, ""));
@@ -50,10 +52,12 @@ export function AdminBilling() {
     const calc = (rows: Record<string, unknown>[]) => {
       const s: Sale[] = [];
       for (const r of rows) {
+        if (!cuentaComoVenta(r)) continue;
         const amount = parseAmount(r.monto);
         const cost = parseAmount(r.costo);
+        const envio = parseAmount(r.montoEnvio);
         const date = parseDate(r.fecha);
-        if (amount > 0 && date) s.push({ amount, cost, date });
+        if (amount > 0 && date) s.push({ amount, cost, envio, date });
       }
       setSales(s);
     };
@@ -120,7 +124,8 @@ export function AdminBilling() {
 
     for (const s of sales) {
       const hasCost = s.cost > 0;
-      const prof = hasCost ? s.amount - s.cost : 0;
+      // El envío no es ganancia (antes se sumaba).
+      const prof = hasCost ? s.amount - s.envio - s.cost : 0;
       totRev += s.amount;
       totCnt++;
       const ws = startOfWeek(s.date);
