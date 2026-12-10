@@ -522,6 +522,10 @@ export async function saveProduct(row: ProductInput): Promise<boolean> {
     infoNutricional: row.infoNutricional ?? "",
     ingredientes: row.ingredientes ?? "",
     combo: row.combo ?? "",
+    // Unidades por caja y precio de la caja: antes no se mandaban y el cambio se
+    // perdía aunque decía "Guardado ✓" ("" deja lo que tenga la planilla).
+    porCaja: row.porCaja ?? "",
+    precioCaja: row.precioCaja ?? "",
     ...(row.stockAntes ? { stockAntes: row.stockAntes } : {}),
   });
   const r = await api("productos_save", { data });
@@ -547,8 +551,15 @@ export async function updateRow(
 
 /** Borra una fila por id. */
 export async function deleteRow(tab: string, id: string): Promise<boolean> {
+  return (await deleteRowDetalle(tab, id)).ok;
+}
+
+/** Borra y devuelve, si era un pedido, los productos cuyo stock no se pudo reponer (ya no están en Productos). */
+export async function deleteRowDetalle(tab: string, id: string): Promise<{ ok: boolean; noRepuesto: string[] }> {
   const r = await api("delete", { tab, id }, 40000);
-  return r.ok !== false;
+  const d = (r as { data?: { noRepuesto?: unknown } }).data;
+  const noRepuesto = Array.isArray(d?.noRepuesto) ? d.noRepuesto.map(String) : [];
+  return { ok: r.ok !== false, noRepuesto };
 }
 
 /* ============================== IMÁGENES ================================= */

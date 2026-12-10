@@ -10,7 +10,8 @@ import {
   type ReactNode,
 } from "react";
 import type { CartItem, Product } from "@/lib/types";
-import { comoCaja, vendePorCaja } from "@/lib/stock";
+import { cajasDisponibles, comboStockMax, comoCaja, itemMax, saboresConStock, vendePorCaja } from "@/lib/stock";
+import { useProducts } from "@/context/ProductsContext";
 
 /* ------------------------------- Estado --------------------------------- */
 
@@ -20,7 +21,8 @@ interface CartState {
 }
 
 type Action =
-  | { type: "ADD"; item: CartItem }
+  | { type: "ADD"; item: CartItem; replace?: boolean; keep?: boolean; max?: number }
+  | { type: "SET_ITEMS"; items: CartItem[] }
   | { type: "REMOVE"; key: string }
   | { type: "SET_QTY"; key: string; quantity: number }
   | { type: "CLEAR" }
@@ -31,18 +33,25 @@ function reducer(state: CartState, action: Action): CartState {
   switch (action.type) {
     case "ADD": {
       const existing = state.items.find((i) => i.key === action.item.key);
+      const tope = (q: number) => Math.max(1, Math.min(q, action.max ?? Infinity));
+      // "Comprar" desde la tarjeta con el producto ya en el carrito: queda como estaba.
+      if (existing && action.keep) return { ...state, items: state.items.map((i) => (i.key === action.item.key ? { ...i, product: action.item.product } : i)) };
       if (existing) {
+        // Se guarda el producto NUEVO (precio y stock de hoy), no el que quedó en
+        // el carrito. "Comprar ahora" fija la cantidad en vez de sumarla.
         return {
           ...state,
           items: state.items.map((i) =>
             i.key === action.item.key
-              ? { ...i, quantity: i.quantity + action.item.quantity }
+              ? { ...i, product: action.item.product, quantity: tope(action.replace ? action.item.quantity : i.quantity + action.item.quantity) }
               : i,
           ),
         };
       }
-      return { ...state, items: [...state.items, action.item] };
+      return { ...state, items: [...state.items, { ...action.item, quantity: tope(action.item.quantity) }] };
     }
+    case "SET_ITEMS":
+      return { ...state, items: action.items };
     case "REMOVE":
       return { ...state, items: state.items.filter((i) => i.key !== action.key) };
     case "SET_QTY":
@@ -94,6 +103,10 @@ interface CartContextValue {
       openDrawer?: boolean;
       /** Caja cerrada (se cobra el precio de la caja y descuenta todas sus unidades). */
       box?: boolean;
+      /** "Comprar ahora": la cantidad queda la elegida (no se suma a lo que ya había). */
+      replace?: boolean;
+      /** Si ya está en el carrito, no suma (va directo a pagar con lo que había). */
+      keep?: boolean;
     },
   ) => void;
   removeItem: (key: string) => void;
@@ -114,6 +127,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
+  const { products: live, live: enVivo } = useProducts();
 
   // Cargar desde localStorage
   useEffect(() => {
@@ -140,6 +154,37 @@ export function CartProvider({ children }: { children: ReactNode }) {
       /* ignore */
     }
   }, [state, hydrated]);
+
+  // Cuando llegan los datos en vivo, el carrito guardado se pone al día: precio
+  // de hoy, sabores agotados o productos que ya no están se quitan y las
+  // cantidades se ajustan al stock. Antes el carrito quedaba "congelado" y el
+  // pago se rechazaba ("los precios se actualizaron") aunque se recargara.
+  useEffect(() => {
+    if (!hydrated || !enVivo || !state.items.length) return;
+    const byId = new Map(live.map((p) => [p.id, p]));
+    const quitados: string[] = [];
+    let cambio = false;
+    const items: CartItem[] = [];
+    for (const it of state.items) {
+      const p = byId.get(it.product.id);
+      const nombre = it.product.name + (it.flavor ? ` (${it.flavor})` : "");
+      if (!p || p.inStock === false) { quitados.push(nombre); cambio = true; continue; }
+      if (it.box && !vendePorCaja(p)) { quitados.push(nombre); cambio = true; continue; }
+      if (it.flavor && p.flavors.length && !saboresConStock(p).includes(it.flavor)) { quitados.push(nombre); cambio = true; continue; }
+      const product = it.box ? comoCaja(p) : p;
+      const nuevo: CartItem = { ...it, product };
+      if (it.comboChoices && comboStockMax(p, live, it.comboChoices) <= 0) { quitados.push(nombre); cambio = true; continue; }
+      if (it.box && cajasDisponibles(p, it.flavor) <= 0) { quitados.push(nombre); cambio = true; continue; }
+      const q = Math.min(it.quantity, itemMax(nuevo, live));
+      if (q !== it.quantity || product.price !== it.product.price || product !== it.product) cambio = true;
+      items.push({ ...nuevo, quantity: Math.max(1, q) });
+    }
+    if (!cambio) return;
+    dispatch({ type: "SET_ITEMS", items });
+    if (quitados.length) setToast(`Actualizamos tu carrito: ya no hay ${quitados.join(", ")}`);
+    // Solo cuando cambian los productos en vivo (no en cada cambio del carrito).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, enVivo, live]);
 
   // Auto-cerrar toast
   useEffect(() => {
@@ -178,18 +223,17 @@ export function CartProvider({ children }: { children: ReactNode }) {
           presentation ?? "",
           comboChoices ? JSON.stringify(comboChoices) : "",
         ].join("|");
-        dispatch({
-          type: "ADD",
-          item: {
-            key,
-            product,
-            quantity: opts?.quantity ?? 1,
-            flavor,
-            presentation,
-            comboChoices,
-            ...(box ? { box: true } : {}),
-          },
-        });
+        const item: CartItem = {
+          key,
+          product,
+          quantity: opts?.quantity ?? 1,
+          flavor,
+          presentation,
+          comboChoices,
+          ...(box ? { box: true } : {}),
+        };
+        // Nunca más que el stock (antes se podía sumar sin tope y el pago se rechazaba).
+        dispatch({ type: "ADD", item, replace: !!opts?.replace, keep: !!opts?.keep, max: itemMax(item, live) });
         setToast(`${product.name}${box ? ` (${presentation})` : ""} agregado al carrito`);
         if (opts?.openDrawer !== false) setIsOpen(true);
       },
@@ -201,7 +245,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       toast,
       showToast: (message) => setToast(message),
     };
-  }, [state, isOpen, toast]);
+  }, [state, isOpen, toast, live]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

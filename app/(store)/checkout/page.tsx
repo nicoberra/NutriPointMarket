@@ -119,14 +119,20 @@ export default function CheckoutPage() {
     if (manual) return;
     const texto = localidad.trim();
     if (texto.length < 3) {
+      setBuscando(false);
       setDetectada(null);
       setProvincia("");
       setPartido("");
       return;
     }
+    // Mientras se detecta la zona nueva no queda la vieja (antes se podía
+    // confirmar con el envío de la localidad anterior).
+    setBuscando(true);
+    setDetectada(null);
+    setProvincia("");
+    setPartido("");
     const ctrl = new AbortController();
     const timer = setTimeout(async () => {
-      setBuscando(true);
       try {
         const z = await detectarZona(texto, ctrl.signal);
         if (ctrl.signal.aborted) return;
@@ -180,6 +186,10 @@ export default function CheckoutPage() {
     setError(null);
 
     const fd = new FormData(e.currentTarget);
+    if (buscando && !manual) {
+      setError("Esperá un segundo: estamos calculando el envío a tu localidad.");
+      return;
+    }
     if (envioInfo.tipo === "pendiente") {
       setError(
         provincia === "Buenos Aires"
@@ -190,7 +200,9 @@ export default function CheckoutPage() {
       );
       return;
     }
-    const metodo = (String(fd.get("pago") || "Transferencia") as Metodo);
+    // El medio sale del estado que se ve en pantalla (antes, al recargar, el
+    // navegador podía dejar marcado otro y el pedido salía con otro precio).
+    const metodo = method;
     const cliente = String(fd.get("nombre") || "").trim();
     // Recordamos el nombre en este dispositivo para saludarlo la próxima vez.
     try {
@@ -237,8 +249,23 @@ export default function CheckoutPage() {
     const montoFinal = total - desc - descClub - descCup;
 
     const firma = JSON.stringify([itemsJson, cliente, telefono, email, metodo, envioTexto, montoFinal, cupon?.codigo ?? ""]);
+    // También se guarda en la pestaña: si va a Mercado Pago y vuelve para
+    // reintentar la misma compra, no se crea otro pedido que vuelva a tomar stock.
+    if (!intento.current) {
+      try {
+        const g = JSON.parse(sessionStorage.getItem("sm-intento-pedido") || "null");
+        if (g && typeof g.firma === "string" && typeof g.id === "string") intento.current = g;
+      } catch {
+        /* ignore */
+      }
+    }
     if (!intento.current || intento.current.firma !== firma) {
       intento.current = { firma, id: "ped" + Date.now() };
+    }
+    try {
+      sessionStorage.setItem("sm-intento-pedido", JSON.stringify(intento.current));
+    } catch {
+      /* ignore */
     }
     const id = intento.current.id;
 
@@ -258,8 +285,9 @@ export default function CheckoutPage() {
         cupon: cupon?.codigo ?? "",
         hp: String(fd.get(CAMPO_TRAMPA) || ""),
       });
-      // El cupón ya quedó usado en este pedido: se borra de este navegador.
-      if (cupon) guardarCupon(null);
+      // El cupón ya quedó usado en este pedido: se borra de este navegador. Con
+      // Mercado Pago recién cuando se paga (si vuelve a reintentar, lo conserva).
+      if (cupon && metodo !== "Mercado Pago") guardarCupon(null);
 
       if (metodo === "Mercado Pago") {
         const link = await mpCreatePreference({
@@ -282,6 +310,11 @@ export default function CheckoutPage() {
 
       // Efectivo / Transferencia
       intento.current = null; // compra cerrada: la próxima usa otro número
+      try {
+        sessionStorage.removeItem("sm-intento-pedido");
+      } catch {
+        /* ignore */
+      }
       clear();
       setDone({ metodo, id, total: creado.monto, premioClub: creado.premioClub, club, descCupon: creado.descCupon, envio: shipping });
     } catch (e) {
@@ -446,7 +479,7 @@ export default function CheckoutPage() {
                       type="radio"
                       name="pago"
                       value={m.v}
-                      defaultChecked={i === 0}
+                      checked={method === m.v}
                       onChange={() => setMethod(m.v)}
                       className="mt-0.5 h-4 w-4 accent-[rgb(var(--color-accent))]"
                     />
@@ -640,6 +673,18 @@ export default function CheckoutPage() {
                     <span className="min-w-0 text-muted">
                       <span className="font-medium text-ink">{item.quantity}×</span>{" "}
                       {item.product.name}
+                      {/* Sabor, caja y elección del combo: que se vea qué se está pagando. */}
+                      {(item.flavor || item.presentation || item.comboChoices) && (
+                        <span className="block text-xs">
+                          {[
+                            item.flavor,
+                            item.presentation,
+                            ...Object.entries(item.comboChoices ?? {}).map(([k, v]) => `${k}: ${v}`),
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      )}
                     </span>
                     <span className="shrink-0 font-medium text-ink">
                       {formatPrice(item.product.price * item.quantity)}

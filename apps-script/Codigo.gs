@@ -18,7 +18,7 @@
  * ============================================================================ */
 
 var SHEET_ID = "12paAzW6OcSgYv4u6L7QVI4tpvrEx1yqnujW0OjcieMc";
-var API_VERSION = "v26"; // v26: chat con el Director de la oficina desde CRM > Redes // v25: calendario de Redes por mes + lectura de productos y ventas (sin datos de clientes) para la oficina // v24: análisis de precio por producto (bajo/medio/alto con fuentes) visible solo en el CRM // v23: sección Redes del CRM (subir historias, posteos y reels al Drive de la oficina y aprobar lo que espera el OK) // v22: guardar un producto desde el CRM ya no pisa el stock si cambió mientras se editaba // v21: aviso al celular cuando un producto publicado en App del Barrio se queda sin stock o vuelve a tener // v20: compradores web a Clientes + avisos al celular por cada compra web // v19: un pedido marcado "no cobrado" no suma sello del Club // v18: caja (saldo inicial por medio de pago para "Plata disponible") // v17: regalo con cupón (pestaña Leads, cupón único validado en el servidor) // v16: Club de sellos (premio en la N-ésima compra, descuento aplicado y validado en el servidor) // v15: venta por caja o por unidad (Unidades por caja + Precio caja) // v14: un producto puede estar en varias categorías ("A | B") // v13: compras pendientes (se revisan y se suman al stock después) // v12: lectura de compras con Claude Haiku 5.5 (el más barato) // v11: las compras leen fotos, archivos y texto con Claude // v10: las compras crean los productos nuevos // v9: las compras suman stock // v8: envío gratis desde $120.000 // v7: compras de mercadería (pestaña Compras) // v6: límite contra abuso, campo trampa y bloqueo de login // v3: validación de pedidos, bloqueo, caché y registro de errores
+var API_VERSION = "v27"; // v27: arreglos de stock silenciosos (sabor fijo de combo, cantidad sin seguimiento, pedidos del CRM sin pasarse del stock, compras por diferencia, productos renombrados, MP vencidos y reintegros, fechas del Club/cupones) // v26: chat con el Director de la oficina desde CRM > Redes // v25: calendario de Redes por mes + lectura de productos y ventas (sin datos de clientes) para la oficina // v24: análisis de precio por producto (bajo/medio/alto con fuentes) visible solo en el CRM // v23: sección Redes del CRM (subir historias, posteos y reels al Drive de la oficina y aprobar lo que espera el OK) // v22: guardar un producto desde el CRM ya no pisa el stock si cambió mientras se editaba // v21: aviso al celular cuando un producto publicado en App del Barrio se queda sin stock o vuelve a tener // v20: compradores web a Clientes + avisos al celular por cada compra web // v19: un pedido marcado "no cobrado" no suma sello del Club // v18: caja (saldo inicial por medio de pago para "Plata disponible") // v17: regalo con cupón (pestaña Leads, cupón único validado en el servidor) // v16: Club de sellos (premio en la N-ésima compra, descuento aplicado y validado en el servidor) // v15: venta por caja o por unidad (Unidades por caja + Precio caja) // v14: un producto puede estar en varias categorías ("A | B") // v13: compras pendientes (se revisan y se suman al stock después) // v12: lectura de compras con Claude Haiku 5.5 (el más barato) // v11: las compras leen fotos, archivos y texto con Claude // v10: las compras crean los productos nuevos // v9: las compras suman stock // v8: envío gratis desde $120.000 // v7: compras de mercadería (pestaña Compras) // v6: límite contra abuso, campo trampa y bloqueo de login // v3: validación de pedidos, bloqueo, caché y registro de errores
 
 // Repo de GitHub donde se guardan las fotos de productos (en public/productos/).
 // El token NO va acá: se guarda en Propiedades del script como GITHUB_TOKEN.
@@ -629,6 +629,17 @@ function crearProductoDeCompra(it) {
 function moverStockCompra(itemsJson, signo) {
   var items = [];
   try { items = JSON.parse(itemsJson || "[]"); } catch (e) {}
+  if (!Array.isArray(items)) items = [];
+  // Antes de sumar: si algún producto no está en la planilla (por ejemplo se
+  // renombró), no se toca nada y se avisa. Antes quedaba "Stock sumado: sí" sin
+  // haber sumado ese producto.
+  if (signo > 0) {
+    var faltan = [];
+    for (var f = 0; f < items.length; f++) {
+      if (items[f] && items[f].n && !items[f].nuevo && Math.floor(Number(items[f].q) || 0) > 0 && findRowById("Productos", items[f].n) < 0) faltan.push(items[f].n);
+    }
+    if (faltan.length) throw new Error("No encuentro en Productos: " + faltan.join(", ") + ". Revisá el nombre (¿se renombró?) y asociá la compra al producto correcto.");
+  }
   var hubo = false;
   for (var i = 0; i < items.length; i++) {
     var q = Math.floor(Number(items[i].q) || 0);
@@ -636,7 +647,7 @@ function moverStockCompra(itemsJson, signo) {
     // Producto que no está en la tienda: se crea (sin foto ni precio, así no se
     // ve en la web hasta que lo completes en el CRM).
     if (items[i].nuevo && signo > 0 && findRowById("Productos", items[i].n) < 0) crearProductoDeCompra(items[i]);
-    ajustarProducto(items[i].n, q, items[i].v, null, signo);
+    ajustarProducto(items[i].n, q, items[i].v, null, signo, true);
     hubo = true;
   }
   return hubo;
@@ -696,9 +707,17 @@ function addRow(tab, obj) {
   // Pedidos: el stock se descuenta al crear el pedido (web o CRM). Si el
   // pedido se elimina, deleteRow lo repone. "Aprobar" ya no descuenta de nuevo.
   if (tab === "Pedidos") {
+    liberarPendientesVencidos();
     var itemsP = [];
     try { itemsP = JSON.parse(obj.items || "[]"); } catch (eP) {}
+    if (!Array.isArray(itemsP)) itemsP = [];
     if (itemsP.length && String(obj.descontado || "").trim().toLowerCase() !== "sí") {
+      // También los pedidos cargados a mano en el CRM: no se puede vender más de
+      // lo que hay (antes el stock se cortaba en 0 y al borrar el pedido
+      // aparecían unidades que nunca existieron).
+      verificarStock(itemsP);
+      fijarUnidadesCaja(itemsP);
+      obj.items = JSON.stringify(itemsP);
       for (var ip = 0; ip < itemsP.length; ip++) {
         descontarProducto(itemsP[ip].n, unidadesItem(itemsP[ip]), itemsP[ip].v, itemsP[ip].cv);
       }
@@ -768,8 +787,32 @@ function ajustarStockCompraPorEdicion(n, obj) {
   try { iv = JSON.parse(viejo); } catch (e1) {}
   try { inn = JSON.parse(nuevo); } catch (e2) {}
   if (Array.isArray(iv) && Array.isArray(inn) && firmaItems(iv) === firmaItems(inn)) return; // mismos productos: el stock no se mueve
-  moverStockCompra(viejo, -1);
-  moverStockCompra(nuevo, +1);
+  // Solo se mueve la DIFERENCIA por producto y sabor. Antes restaba todo lo
+  // viejo y sumaba lo nuevo: si ya se había vendido parte, la resta se cortaba
+  // en 0 y la suma inflaba el stock (compra de 10 → 11 con 2 en stock dejaba 11).
+  var neto = {}, orden = [];
+  function acum(lista, s) {
+    if (!Array.isArray(lista)) return;
+    for (var i = 0; i < lista.length; i++) {
+      var it = lista[i] || {};
+      var q = Math.floor(Number(it.q) || 0);
+      if (!it.n || q <= 0) continue;
+      var k = low(it.n) + "|" + low(it.v || "");
+      if (!neto[k]) { neto[k] = { item: it, q: 0 }; orden.push(k); }
+      neto[k].q += s * q;
+      if (s > 0) neto[k].item = it;
+    }
+  }
+  acum(iv, -1);
+  acum(inn, +1);
+  var resta = [], suma = [];
+  for (var j = 0; j < orden.length; j++) {
+    var x = neto[orden[j]];
+    if (x.q > 0) suma.push(Object.assign({}, x.item, { q: x.q }));
+    else if (x.q < 0) resta.push({ n: x.item.n, v: x.item.v || "", q: -x.q });
+  }
+  moverStockCompra(JSON.stringify(suma), +1); // valida primero (si falta un producto, no toca nada)
+  moverStockCompra(JSON.stringify(resta), -1);
 }
 
 // Firma de una lista de productos (producto, variante, cantidad, caja), sin
@@ -817,6 +860,18 @@ function ajustarStockPorEdicion(n, obj) {
   if (yaDesc) {
     for (var i = 0; i < itemsV.length; i++) ajustarProducto(itemsV[i].n, unidadesItem(itemsV[i]), itemsV[i].v, itemsV[i].cv, +1);
   }
+  // Con lo viejo ya repuesto, lo nuevo tiene que alcanzar; si no, se deja todo
+  // como estaba y se avisa (antes el stock se cortaba en 0 sin decir nada).
+  try {
+    verificarStock(itemsN);
+  } catch (eV) {
+    if (yaDesc) {
+      for (var i2 = 0; i2 < itemsV.length; i2++) ajustarProducto(itemsV[i2].n, unidadesItem(itemsV[i2]), itemsV[i2].v, itemsV[i2].cv, -1);
+    }
+    throw eV;
+  }
+  fijarUnidadesCaja(itemsN);
+  obj.items = JSON.stringify(itemsN);
   for (var j = 0; j < itemsN.length; j++) ajustarProducto(itemsN[j].n, unidadesItem(itemsN[j]), itemsN[j].v, itemsN[j].cv, -1);
   obj.descontado = "sí";
 }
@@ -825,8 +880,12 @@ function updateRowByNumber(tab, rowNumber, obj) {
   var sh = sheetFor(tab);
   var keys = keysOf(tab);
   var current = sh.getRange(rowNumber, 1, 1, keys.length).getValues()[0];
+  // En Pedidos el CRM manda el formulario completo: un campo vacío es un campo
+  // que se borró (envío, notas, dirección). En el resto de las pestañas un ""
+  // sigue significando "no tocar".
+  var vaciar = tab === "Pedidos";
   for (var c = 0; c < keys.length; c++) {
-    if (obj.hasOwnProperty(keys[c]) && obj[keys[c]] !== "") {
+    if (obj.hasOwnProperty(keys[c]) && (obj[keys[c]] !== "" || vaciar)) {
       current[c] = sanitize(keys[c], obj[keys[c]]);
     }
   }
@@ -839,7 +898,7 @@ function deleteRow(tab, id) {
   if (n < 0) throw new Error("No se encontró: " + id);
   // Si es un pedido con el pago aprobado (stock ya descontado), repone el
   // stock de cada producto antes de borrarlo.
-  if (tab === "Pedidos") reponerStockPedido(n);
+  var noRepuesto = tab === "Pedidos" ? reponerStockPedido(n) || [] : [];
   if (tab === "Compras") {
     // Borrar una compra que sumó stock lo vuelve a restar.
     var kC = keysOf("Compras");
@@ -848,7 +907,7 @@ function deleteRow(tab, id) {
   }
   guardarEnPapelera(tab, n);
   sheetFor(tab).deleteRow(n);
-  return { deleted: id };
+  return noRepuesto.length ? { deleted: id, noRepuesto: noRepuesto } : { deleted: id };
 }
 
 // Copia la fila a la pestaña "Papelera" (se crea sola) antes de borrarla, con
@@ -881,19 +940,74 @@ function reponerStockPedido(n) {
   if (desc !== "sí") return;
   var items = [];
   try { items = JSON.parse(row[keys.indexOf("items")] || "[]"); } catch (e) {}
+  var faltan = [];
   for (var i = 0; i < items.length; i++) {
-    ajustarProducto(items[i].n, unidadesItem(items[i]), items[i].v, items[i].cv, +1);
+    faltan = faltan.concat(ajustarProducto(items[i].n, unidadesItem(items[i]), items[i].v, items[i].cv, +1));
   }
+  if (faltan.length) {
+    registrarError("reponer_stock", new Error("No se repuso el stock de: " + faltan.join(", ") + " (no está en Productos)"), { id: row[keys.indexOf("id")] }, false);
+  }
+  return faltan;
 }
 
 // Unidades que mueve un renglón de pedido: si es una caja, cantidad × unidades por caja.
 function unidadesItem(it) {
   var q = Number(it && it.q) || 0;
   if (!it || !it.caja) return q;
+  // Unidades por caja guardadas al vender: si después cambia la caja (10 → 12),
+  // borrar o editar el pedido repone lo que de verdad salió.
+  if (Number(it.u) > 1) return q * Math.floor(Number(it.u));
   var n = findRowById("Productos", it.n);
   if (n < 0) return q;
   var porCaja = Math.floor(Number(sheetFor("Productos").getRange(n, keysOf("Productos").indexOf("porCaja") + 1).getValue()) || 0);
   return q * Math.max(1, porCaja);
+}
+
+// Guarda en cada renglón de caja cuántas unidades trae la caja hoy (it.u).
+function fijarUnidadesCaja(items) {
+  for (var i = 0; i < items.length; i++) {
+    var it = items[i];
+    if (!it || !it.caja || Number(it.u) > 1) continue;
+    var n = findRowById("Productos", it.n);
+    if (n < 0) continue;
+    var porCaja = Math.floor(Number(sheetFor("Productos").getRange(n, keysOf("Productos").indexOf("porCaja") + 1).getValue()) || 0);
+    if (porCaja > 1) it.u = porCaja;
+  }
+}
+
+// Pedidos de Mercado Pago que quedaron "pendiente de pago" más de 48 h (el
+// cliente abandonó el pago): se repone su stock y pasan a "vencido". Antes esas
+// unidades quedaban reservadas para siempre y la web mostraba "Sin stock" en
+// falso. Se revisa cada vez que entra un pedido nuevo (no hace falta un reloj).
+// Si el pago se aprueba después, el webhook vuelve a descontar.
+var PENDIENTE_VENCE_MS = 48 * 3600 * 1000;
+function liberarPendientesVencidos() {
+  var sh = sheetFor("Pedidos");
+  var keys = keysOf("Pedidos");
+  var data = sh.getDataRange().getValues();
+  var iE = keys.indexOf("estado"), iF = keys.indexOf("fecha"), iD = keys.indexOf("descontado"), iN = keys.indexOf("notas");
+  var liberados = 0;
+  for (var r = 1; r < data.length; r++) {
+    if (low(data[r][iE]) !== "pendiente de pago" || low(data[r][iD]) !== "sí") continue;
+    var f = Date.parse(fechaTxt(data[r][iF]).replace(" ", "T") + ":00-03:00");
+    if (!isFinite(f) || Date.now() - f < PENDIENTE_VENCE_MS) continue;
+    reponerStockPedido(r + 1);
+    var notas = String(data[r][iN] || "");
+    updateRowByNumber("Pedidos", r + 1, {
+      estado: "vencido",
+      descontado: "no",
+      notas: (notas ? notas + " · " : "") + "Sin pagar más de 48 h: stock repuesto",
+    });
+    liberados++;
+  }
+  return liberados;
+}
+
+// Fecha de una celda como texto "yyyy-MM-dd HH:mm": Sheets convierte solo los
+// textos con forma de fecha y String() los devolvía como "Thu Dec 31 ...".
+function fechaTxt(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, "GMT-3", "yyyy-MM-dd HH:mm");
+  return String(v == null ? "" : v).trim();
 }
 
 function findRowById(tab, id) {
@@ -919,11 +1033,18 @@ function findClienteRow(obj) {
   var data = sh.getDataRange().getValues();
   var iEmail = keys.indexOf("email"),
     iDni = keys.indexOf("dni"),
-    iNom = keys.indexOf("nombre");
+    iNom = keys.indexOf("nombre"),
+    iTel = keys.indexOf("telefono");
+  var tel = obj.telefono ? cleanPhone(obj.telefono) : "";
   for (var r = 1; r < data.length; r++) {
     if (obj.email && data[r][iEmail] && low(data[r][iEmail]) === low(obj.email)) return r + 1;
     if (obj.dni && data[r][iDni] && String(data[r][iDni]) === String(obj.dni)) return r + 1;
-    if (obj.nombre && data[r][iNom] && low(data[r][iNom]) === low(obj.nombre)) return r + 1;
+    // Mismo nombre: es la misma persona solo si el teléfono no dice lo contrario
+    // (antes otro "Juan Pérez" pisaba el teléfono y el email del primero).
+    if (obj.nombre && data[r][iNom] && low(data[r][iNom]) === low(obj.nombre)) {
+      var telR = iTel >= 0 && data[r][iTel] ? cleanPhone(data[r][iTel]) : "";
+      if (!tel || !telR || tel === telR) return r + 1;
+    }
   }
   return -1;
 }
@@ -1043,16 +1164,18 @@ function verificarStock(items) {
     var nm = low(values[r][iN]);
     if (nm) prods[nm] = values[r];
   }
-  var porProducto = {}, porVariante = {};
+  var porProducto = {}, porVariante = {}, nombreVar = {};
   function sumar(nombre, variante, q) {
     var row = prods[low(nombre)];
-    if (!row) return; // el total del pedido ya avisa "Producto no disponible"
+    // Producto que no está en la planilla (borrado o renombrado): no se vende.
+    if (!row) throw new Error("Producto no disponible: " + nombre);
     var comboRaw = String(row[iCo] || "").trim();
     if (comboRaw) {
       var comps = [];
       try { comps = JSON.parse(comboRaw); } catch (e) {}
       for (var c = 0; c < comps.length; c++) {
-        sumar(comps[c].n, (variante && variante[comps[c].n]) || comps[c].v, q * (Number(comps[c].q) || 1));
+        // El sabor fijo del combo manda; el cliente elige solo los renglones sin sabor fijo.
+        sumar(comps[c].n, comps[c].v || (variante && variante[comps[c].n]) || "", q * (Number(comps[c].q) || 1));
       }
       return;
     }
@@ -1061,6 +1184,7 @@ function verificarStock(items) {
     if (variante && typeof variante === "string") {
       var kv = k + "|" + low(variante);
       porVariante[kv] = (porVariante[kv] || 0) + q;
+      nombreVar[kv] = String(variante).trim();
     }
   }
   for (var i = 0; i < items.length; i++) {
@@ -1085,6 +1209,14 @@ function verificarStock(items) {
     var partes = kv2.split("|");
     var row3 = prods[partes[0]];
     var vars = String(row3[iV] || "").split(",");
+    var existe = false, conCant = false;
+    for (var j0 = 0; j0 < vars.length; j0++) {
+      var i0 = vars[j0].lastIndexOf(":");
+      if (i0 > 0) conCant = true;
+      if (low(i0 > 0 ? vars[j0].slice(0, i0) : vars[j0]) === partes[1]) existe = true;
+    }
+    // Sabor que ya no está en la lista (se borró o se renombró): no se vende.
+    if (!existe && conCant) throw new Error("Sin stock: " + String(row3[iN]) + " (" + (nombreVar[kv2] || partes[1]) + " ya no está disponible)");
     for (var j = 0; j < vars.length; j++) {
       var idx = vars[j].lastIndexOf(":");
       if (idx <= 0) continue;
@@ -1328,7 +1460,7 @@ function pedidoPagado(row, keys) {
 var CLUB_RESERVA_MS = 48 * 3600 * 1000;
 function premioUsado(row, keys) {
   if (pedidoPagado(row, keys)) return true;
-  var f = Date.parse(String(row[keys.indexOf("fecha")] || "").trim().replace(" ", "T") + ":00-03:00");
+  var f = Date.parse(fechaTxt(row[keys.indexOf("fecha")]).replace(" ", "T") + ":00-03:00");
   return !isFinite(f) || Date.now() - f < CLUB_RESERVA_MS;
 }
 
@@ -1364,7 +1496,7 @@ function clubEstado(email, telefono) {
       else liberados.push(String(row[iId]));
       continue;
     }
-    if (cfg.desde && String(row[iFecha] || "").slice(0, 10) < cfg.desde) continue;
+    if (cfg.desde && fechaTxt(row[iFecha]).slice(0, 10) < cfg.desde) continue;
     if (pedidoPagado(row, keys)) sellos++;
   }
   res.liberados = liberados;
@@ -1408,11 +1540,11 @@ function clubResumen() {
     if (!gr.email && em) gr.email = em;
     if (!gr.telefono && tel) gr.telefono = String(row[iTel]);
     if (String(row[iClub] || "").indexOf("premio") === 0) {
-      if (premioUsado(row, keys)) { gr.premios++; gr.sellos = 0; gr.ultima = String(row[iFecha] || ""); }
+      if (premioUsado(row, keys)) { gr.premios++; gr.sellos = 0; gr.ultima = fechaTxt(row[iFecha]); }
       continue;
     }
-    if (cfg.desde && String(row[iFecha] || "").slice(0, 10) < cfg.desde) continue;
-    if (pedidoPagado(row, keys)) { gr.sellos++; gr.ultima = String(row[iFecha] || ""); }
+    if (cfg.desde && fechaTxt(row[iFecha]).slice(0, 10) < cfg.desde) continue;
+    if (pedidoPagado(row, keys)) { gr.sellos++; gr.ultima = fechaTxt(row[iFecha]); }
   }
   var lista = [];
   for (var id in grupos) {
@@ -1537,7 +1669,7 @@ function cuponEstado(codigo, telefono, email) {
   if (n < 0) { res.motivo = "El cupón no existe. Revisá que esté bien escrito."; return res; }
   var keys = keysOf("Leads");
   var row = sheetFor("Leads").getRange(n, 1, 1, keys.length).getValues()[0];
-  res.vence = String(row[keys.indexOf("vence")] || "").slice(0, 10);
+  res.vence = fechaTxt(row[keys.indexOf("vence")]).slice(0, 10);
   var hoy = String(Utilities.formatDate(new Date(), "GMT-3", "yyyy-MM-dd")).slice(0, 10);
   if (res.vence && res.vence < hoy) { res.motivo = "El cupón venció el " + res.vence.split("-").reverse().join("/") + "."; return res; }
   if (telefono !== undefined || email !== undefined) {
@@ -2249,12 +2381,40 @@ function mpWebhook(p, e) {
           var cambios = { notas: notasW, cobrado: "sí" };
           // Si ya estaba entregado, se respeta; si no, pasa a "pagado".
           if (estadoActual !== "entregado") cambios.estado = "pagado";
+          // Pedido que había vencido (stock repuesto) y se pagó igual: se vuelve a descontar.
+          if (low(rowW[keysW.indexOf("descontado")]) !== "sí") {
+            var itemsW = [];
+            try { itemsW = JSON.parse(rowW[keysW.indexOf("items")] || "[]"); } catch (eI) {}
+            for (var iw = 0; iw < itemsW.length; iw++) descontarProducto(itemsW[iw].n, unidadesItem(itemsW[iw]), itemsW[iw].v, itemsW[iw].cv);
+            cambios.descontado = "sí";
+          }
           updateRowByNumber("Pedidos", n, cambios);
         } else {
           // Pagó otro monto: no se marca pagado, queda para revisar en el CRM.
           updateRowByNumber("Pedidos", n, {
             estado: "revisar pago",
             notas: notasW + " (pedido $" + montoPedido + ")",
+          });
+        }
+      } else {
+        // Pago aprobado de un pedido que no existe (se borró): que quede registrado.
+        registrarError("mp_webhook", new Error("Pago aprobado MP #" + payId + " $" + pay.transaction_amount + " de un pedido que no está: " + ref), { id: ref }, true);
+      }
+    }
+    // Reintegro o contracargo de un pago que ya estaba anotado: el pedido deja de
+    // figurar como cobrado y queda para revisar (antes seguía "pagado").
+    if ((pay.status === "refunded" || pay.status === "charged_back") && ref) {
+      var nR = findRowById("Pedidos", ref);
+      if (nR > 0) {
+        var keysR = keysOf("Pedidos");
+        var rowR = sheetFor("Pedidos").getRange(nR, 1, 1, keysR.length).getValues()[0];
+        var notasR = String(rowR[keysR.indexOf("notas")] || "");
+        var marcaR = "Reintegro MP #" + payId;
+        if (notasR.indexOf(marcaR) === -1) {
+          updateRowByNumber("Pedidos", nR, {
+            estado: "revisar pago",
+            cobrado: "no",
+            notas: (notasR ? notasR + " · " : "") + marcaR + (pay.status === "charged_back" ? " (contracargo)" : ""),
           });
         }
       }
@@ -2292,7 +2452,7 @@ function aprobarPedido(id) {
     // producto del combo ({ "WHEY ...": "Vainilla" }).
     descontarProducto(items[i].n, unidadesItem(items[i]), items[i].v, items[i].cv);
   }
-  updateRowByNumber("Pedidos", n, { estado: "pagado", descontado: "sí" });
+  updateRowByNumber("Pedidos", n, { estado: "pagado", descontado: "sí", cobrado: "sí" });
   return { ok: true, descontados: items.length };
 }
 
@@ -2302,15 +2462,17 @@ function aprobarPedido(id) {
 // comboVars (opcional): si el producto es un combo, variante elegida por el
 // cliente para cada componente ({ nombreProducto: variante }).
 function descontarProducto(nombre, cant, variante, comboVars) {
-  ajustarProducto(nombre, cant, variante, comboVars, -1);
+  return ajustarProducto(nombre, cant, variante, comboVars, -1);
 }
 
 // Ajusta el stock de un producto: signo -1 descuenta (venta), +1 repone
-// (pedido eliminado). Maneja variantes y combos (recursivo).
-function ajustarProducto(nombre, cant, variante, comboVars, signo) {
-  if (!nombre || !cant || cant <= 0) return;
+// (pedido eliminado) o suma (compra, con esCompra). Maneja variantes y combos
+// (recursivo). Devuelve la lista de productos que NO encontró en la planilla
+// (vacía = todo bien), así quien llama puede avisar en vez de dar por hecho.
+function ajustarProducto(nombre, cant, variante, comboVars, signo, esCompra) {
+  if (!nombre || !cant || cant <= 0) return [];
   var n = findRowById("Productos", nombre);
-  if (n < 0) return;
+  if (n < 0) return [String(nombre)];
   var sh = sheetFor("Productos");
   var keys = keysOf("Productos");
   var iCant = keys.indexOf("cantidad");
@@ -2324,34 +2486,54 @@ function ajustarProducto(nombre, cant, variante, comboVars, signo) {
   if (comboRaw) {
     var comps = [];
     try { comps = JSON.parse(comboRaw); } catch (ec) {}
+    var faltan = [];
     for (var ci = 0; ci < comps.length; ci++) {
-      // La variante que eligió el cliente manda; si no eligió, la fija del combo.
-      var cv = comboVars && comboVars[comps[ci].n] ? comboVars[comps[ci].n] : comps[ci].v;
-      ajustarProducto(comps[ci].n, cant * (Number(comps[ci].q) || 1), cv, null, signo);
+      // El sabor FIJO del combo manda ("1 Keto Chocolate + 1 Keto Vainilla"); el
+      // cliente elige solo los renglones sin sabor fijo. Antes la elección pisaba
+      // al fijo y se descontaba el sabor equivocado.
+      var cv = comps[ci].v || (comboVars && comboVars[comps[ci].n]) || "";
+      faltan = faltan.concat(ajustarProducto(comps[ci].n, cant * (Number(comps[ci].q) || 1), cv, null, signo, esCompra));
     }
-    return;
+    return faltan;
   }
 
-  // Descontar de la variante específica (si corresponde).
+  // Variante específica (si corresponde).
   if (variante) {
     var raw = String(sh.getRange(n, iVar + 1).getValue() || "");
     var parts = raw.split(",").map(function (s) { return s.trim(); }).filter(String);
+    var encontrada = false, conCantidad = false;
     for (var i = 0; i < parts.length; i++) {
       var idx = parts[i].lastIndexOf(":");
+      if (idx > 0) conCantidad = true;
       var vname = idx > 0 ? parts[i].slice(0, idx).trim() : parts[i];
-      if (vname.toLowerCase() === String(variante).trim().toLowerCase() && idx > 0) {
-        var q = Number(parts[i].slice(idx + 1).trim()) || 0;
-        parts[i] = vname + ":" + Math.max(0, q + signo * cant);
+      if (vname.toLowerCase() === String(variante).trim().toLowerCase()) {
+        encontrada = true;
+        if (idx > 0) {
+          var q = Number(parts[i].slice(idx + 1).trim()) || 0;
+          parts[i] = vname + ":" + Math.max(0, q + signo * cant);
+        }
       }
     }
+    // Compra de un sabor que todavía no estaba en la lista: se agrega con su
+    // cantidad (antes subía el total pero el sabor no existía y no se podía vender).
+    if (!encontrada && conCantidad && signo > 0 && esCompra) parts.push(String(variante).trim() + ":" + cant);
     sh.getRange(n, iVar + 1).setValue(parts.join(", "));
   }
 
-  // Descontar del total.
+  // Total.
   var actual = Number(sh.getRange(n, iCant + 1).getValue()) || 0;
+  var stockTxt = String(sh.getRange(n, iStock + 1).getValue() || "").trim();
+  var estabaEnNo = stockTxt !== "" && !parseSiNo(stockTxt);
+  // Sin seguimiento (cantidad vacía o 0 con stock "sí"): una venta o un pedido
+  // borrado no la tocan. Antes la primera venta la dejaba en 0 y el producto
+  // pasaba a "sin stock" aunque hubiera. Una compra sí arranca el conteo.
+  if (actual <= 0 && !estabaEnNo && !(esCompra && signo > 0)) return [];
   var nuevo = Math.max(0, actual + signo * cant);
   sh.getRange(n, iCant + 1).setValue(nuevo);
-  sh.getRange(n, iStock + 1).setValue(nuevo > 0 ? "sí" : "no");
+  // Un producto pausado a mano (stock "no" teniendo cantidad) no se reactiva solo.
+  var pausado = estabaEnNo && actual > 0;
+  sh.getRange(n, iStock + 1).setValue(nuevo > 0 && !pausado ? "sí" : "no");
+  return [];
 }
 
 /* ------------------------------ Categorías ------------------------------- */
@@ -2991,7 +3173,7 @@ function productoRename(from, to) {
         var comps = JSON.parse(raw);
         var changed = false;
         for (var i = 0; i < comps.length; i++) {
-          if (comps[i].n === from) {
+          if (low(comps[i].n) === low(from)) {
             comps[i].n = to;
             changed = true;
           }
@@ -3003,7 +3185,35 @@ function productoRename(from, to) {
       } catch (e) {}
     }
   }
-  return { renamed: true, from: from, to: to, combosActualizados: combosActualizados };
+  // Pedidos y compras guardan el nombre del producto: se actualiza también ahí
+  // (y en las elecciones de combo). Si no, borrar un pedido viejo no reponía
+  // stock y sumar una compra pendiente no sumaba nada.
+  var filasActualizadas = 0;
+  ["Pedidos", "Compras"].forEach(function (tab) {
+    var kT = keysOf(tab), iIt = kT.indexOf("items");
+    if (iIt < 0) return;
+    var shT = sheetFor(tab);
+    var dT = shT.getDataRange().getValues();
+    for (var r2 = 1; r2 < dT.length; r2++) {
+      var txt = String(dT[r2][iIt] || "");
+      if (!txt || low(txt).indexOf(low(from)) === -1) continue;
+      var its;
+      try { its = JSON.parse(txt); } catch (eT) { continue; }
+      if (!Array.isArray(its)) continue;
+      var cambio = false;
+      for (var j = 0; j < its.length; j++) {
+        var it = its[j] || {};
+        if (low(it.n) === low(from)) { it.n = to; cambio = true; }
+        if (it.cv && typeof it.cv === "object") {
+          for (var kc in it.cv) {
+            if (low(kc) === low(from)) { it.cv[to] = it.cv[kc]; delete it.cv[kc]; cambio = true; }
+          }
+        }
+      }
+      if (cambio) { shT.getRange(r2 + 1, iIt + 1).setValue(JSON.stringify(its)); filasActualizadas++; }
+    }
+  });
+  return { renamed: true, from: from, to: to, combosActualizados: combosActualizados, filasActualizadas: filasActualizadas };
 }
 
 /* -------------------------------- Utils ---------------------------------- */
@@ -3563,10 +3773,8 @@ function slugWeb(nombre) {
   return t.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80);
 }
 
-// Precio de la web = precio con transferencia / 0,9 redondeado a $100 (lib/config.ts listPrice).
-function precioWeb(base) {
-  return base > 0 ? Math.round(base / 0.9 / 100) * 100 : 0;
-}
+// precioWeb (precio de la web) está definida una sola vez, más arriba, con
+// DESCUENTO_TRANSFERENCIA (antes había una copia con el 0,9 fijo que la pisaba).
 
 function oficinaProductos() {
   var lista = listProductos(false);
@@ -3612,6 +3820,9 @@ function oficinaVentas(p) {
     var r = pedidos[i];
     var fecha = String(r.fecha || "").slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || fecha < desdeTxt) continue;
+    // Solo ventas cobradas (no los "pendiente de pago" abandonados ni "revisar pago").
+    var cobO = low(r.cobrado), estO = low(r.estado);
+    if (cobO === "no" || (cobO !== "sí" && cobO !== "si" && estO !== "pagado" && estO !== "entregado")) continue;
     var monto = Number(r.monto) || 0;
     var d = porDia[fecha] || (porDia[fecha] = { fecha: fecha, pedidos: 0, facturacion: 0, unidades: 0 });
     d.pedidos++;

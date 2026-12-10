@@ -49,9 +49,13 @@ export function itemsDeCompra(detalle: string | undefined): ItemCompra[] {
     });
 }
 
-/** Unidades por caja según el nombre: "(caja x 10)", "x 12 u", "10U". 0 si no es una caja. */
+/**
+ * Unidades por caja según el nombre: "(caja x 10)", "x 12 u". 0 si no es una caja.
+ * Un número suelto ("Gomitas 60 unidades") NO es caja: es lo que trae el pote
+ * (antes se tomaba como caja y sumaba 60 veces la cantidad al stock).
+ */
 export function unidadesPorCaja(producto: string): number {
-  const m = producto.match(/caja\s*(?:x|de)\s*(\d+)/i) || producto.match(/\b(\d+)\s*u(?:nid(?:ades)?)?\b/i);
+  const m = producto.match(/caja\s*(?:x|de)\s*(\d+)/i) || producto.match(/\bx\s*(\d+)\s*u(?:nid(?:ades)?)?\b/i);
   const n = m ? Number(m[1]) : 0;
   return n > 1 ? n : 0;
 }
@@ -375,7 +379,12 @@ export function CompraSheet({ initial, saving, onClose, onSave }: {
     const stock = conProd
       .map((it, k) => {
         // Si viene en caja ("caja x 10"), al stock entran las unidades sueltas y el costo es por unidad.
-        const porCaja = unidadesPorCaja(it.producto) || 1;
+        // Si el renglón es una caja y está asociado a un producto que tiene sus
+        // unidades por caja cargadas, mandan esas (el nombre puede no decirlas bien).
+        const nCat = catDe(it) === NUEVO ? "" : catDe(it).split("||")[0];
+        const prodCat = nCat ? products.find((p) => p.name === nCat) : undefined;
+        const enNombre = unidadesPorCaja(it.producto);
+        const porCaja = enNombre ? ((prodCat?.unitsPerBox ?? 0) > 1 ? (prodCat?.unitsPerBox as number) : enNombre) : 1;
         const q = Number(it.cantidad) * porCaja;
         if (!(q > 0)) return null;
         if (catDe(it) === NUEVO)

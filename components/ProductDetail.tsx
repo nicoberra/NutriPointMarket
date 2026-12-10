@@ -153,8 +153,9 @@ export function ProductDetail({ product: initial }: { product: Product }) {
   // Variaciones de color para simular una galería (placeholder)
   const gallery = ["rgb(var(--color-accent))", "rgb(var(--color-secondary))", "rgb(var(--color-primary-soft))"];
 
-  const add = (openDrawer?: boolean) =>
+  const add = (openDrawer?: boolean, replace?: boolean) =>
     addItem(product, {
+      replace,
       flavor: flavor || undefined,
       presentation: presentation || undefined,
       quantity: qty,
@@ -165,7 +166,7 @@ export function ProductDetail({ product: initial }: { product: Product }) {
 
   // "Comprar ahora": directo al checkout, sin abrir el cajón del carrito.
   const buyNow = () => {
-    add(false);
+    add(false, true);
     router.push("/checkout");
   };
 
