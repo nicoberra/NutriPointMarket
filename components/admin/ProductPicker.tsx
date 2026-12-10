@@ -5,6 +5,7 @@ import type { Category, Product } from "@/lib/types";
 import { formatPrice } from "@/lib/format";
 import { brandName } from "@/data/brands";
 import { estaEnCategoria } from "@/lib/categorias";
+import { sePuedeVender } from "@/lib/stock";
 import { ChevronDownIcon, GridIcon, PlusIcon, SearchIcon } from "@/components/Icons";
 
 const sinAcento = (t: string) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -131,14 +132,15 @@ export function ProductPicker({
           <ul className="grid grid-cols-2 gap-2.5">
             {lista.map((p) => {
               const cant = cantidades.get(p.id) ?? 0;
-              const sinStock = p.inStock === false;
+              const sinStock = !sePuedeVender(p);
               return (
                 <li key={p.id}>
                   <button
                     type="button"
                     onClick={() => onAgregar(p)}
+                    disabled={sinStock}
                     aria-label={`Agregar ${p.name}${cant ? ` (van ${cant})` : ""}`}
-                    className={`relative flex h-full w-full flex-col overflow-hidden rounded-xl border bg-white p-2 text-left transition-transform active:scale-[0.97] motion-reduce:transform-none ${
+                    className={`relative flex h-full w-full flex-col overflow-hidden rounded-xl border bg-white p-2 text-left transition-transform active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100 motion-reduce:transform-none ${
                       cant ? "border-primary" : "border-line"
                     }`}
                   >
