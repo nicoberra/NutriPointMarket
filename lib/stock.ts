@@ -42,6 +42,20 @@ export function availableVariants(p: Product): string[] {
   return p.variants.filter((v) => v.qty == null || v.qty > 0).map((v) => v.name);
 }
 
+/** Sabores del producto que se pueden vender (los que tienen stock o no llevan seguimiento). */
+export function saboresConStock(p: Product): string[] {
+  return p.flavors.filter((fl) => {
+    const v = p.variants?.find((x) => x.name === fl);
+    return !v || v.qty == null || v.qty > 0;
+  });
+}
+
+/** ¿Se puede agregar a un pedido? Sin stock del producto, o con todos los sabores agotados, no. */
+export function sePuedeVender(p: Product): boolean {
+  if (p.inStock === false) return false;
+  return p.flavors.length === 0 || saboresConStock(p).length > 0;
+}
+
 /**
  * Productos que componen un combo (resueltos contra el catálogo) y cuántos de
  * cada uno. `v` = sabor fijo de ese renglón (ej. "1 Keto Chocolate + 1 Keto

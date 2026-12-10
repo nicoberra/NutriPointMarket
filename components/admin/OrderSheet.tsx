@@ -8,7 +8,7 @@ import { formatPrice } from "@/lib/format";
 import { brandName } from "@/data/brands";
 import { CloseIcon, PlusIcon, TrashIcon } from "@/components/Icons";
 import { useDollar, costToPesos } from "./AdminProducts";
-import { vendePorCaja } from "@/lib/stock";
+import { vendePorCaja, saboresConStock, sePuedeVender } from "@/lib/stock";
 import { MoneyInput } from "./MoneyInput";
 import { listPrice } from "@/lib/config";
 import { ProductPicker } from "./ProductPicker";
@@ -119,18 +119,21 @@ export function OrderSheet({
 
   const addLine = () => setPicker(true);
   // Desde el selector: si el producto ya está en el pedido suma una unidad; si no, agrega el renglón.
-  const agregar = (p: Product) =>
+  const agregar = (p: Product) => {
+    if (!sePuedeVender(p)) return;
     setLines((ls) => {
       const i = ls.findIndex((l) => l.pid === p.id);
       if (i >= 0) return ls.map((l, j) => (j === i ? { ...l, qty: l.qty + 1 } : l));
-      return [...ls, { pid: p.id, variant: p.flavors[0] ?? "", qty: 1 }];
+      return [...ls, { pid: p.id, variant: saboresConStock(p)[0] ?? "", qty: 1 }];
     });
+  };
   // Otro renglón del mismo producto con el primer sabor que todavía no esté en el pedido.
   const otroSabor = (i: number) =>
     setLines((ls) => {
       const p = byId.get(ls[i].pid);
       const usados = new Set(ls.filter((l) => l.pid === ls[i].pid).map((l) => l.variant));
-      const libre = p?.flavors.find((fl) => !usados.has(fl)) ?? p?.flavors[0] ?? "";
+      const libre = p ? saboresConStock(p).find((fl) => !usados.has(fl)) : undefined;
+      if (!libre) return ls;
       return [...ls.slice(0, i + 1), { pid: ls[i].pid, variant: libre, qty: 1 }, ...ls.slice(i + 1)];
     });
   const cantidades = useMemo(() => {
@@ -273,7 +276,11 @@ export function OrderSheet({
               <ul className="space-y-2">
                 {lines.map((l, i) => {
                   const p = byId.get(l.pid);
-                  const flavors = p?.flavors ?? [];
+                  // Solo sabores con stock; si el pedido ya tenía uno agotado (al editar), se conserva.
+                  const conStock = p ? saboresConStock(p) : [];
+                  const flavors = l.variant && !conStock.includes(l.variant) ? [l.variant, ...conStock] : conStock;
+                  const usados = new Set(lines.filter((x) => x.pid === l.pid).map((x) => x.variant));
+                  const quedanSabores = conStock.some((fl) => !usados.has(fl));
                   return (
                     <li key={i} className="rounded-xl border border-line bg-white p-3">
                       <div className="flex items-start gap-2">
@@ -313,7 +320,7 @@ export function OrderSheet({
                             ))}
                           </select>
                         )}
-                        {flavors.length > 1 && (
+                        {quedanSabores && (
                           <button
                             type="button"
                             onClick={() => otroSabor(i)}
