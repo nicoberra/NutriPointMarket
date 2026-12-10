@@ -12,6 +12,12 @@ import { useEffect } from "react";
 export function PWARegister() {
   useEffect(() => {
     if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+    // En desarrollo los archivos de /_next/static/ no tienen hash: el SW los
+    // guardaba como inmutables y servía código viejo. Solo en producción.
+    if (process.env.NODE_ENV !== "production") {
+      navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister())).catch(() => {});
+      return;
+    }
 
     // Si ya había un SW controlando la página, un cambio de controlador
     // significa "versión nueva instalada".

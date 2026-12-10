@@ -463,7 +463,14 @@ export async function crmLogin(pin: string): Promise<CrmLoginResult> {
 /** Lista filas de una pestaña (Clientes, Pedidos, Seguimientos). */
 export async function listTable<T = Record<string, unknown>>(tab: string): Promise<T[]> {
   const r = await api<T[]>("list", { tab });
-  return Array.isArray(r.data) ? r.data : [];
+  // Si el servidor responde con error, NO se devuelve una lista vacía: antes
+  // se guardaba [] en el caché y el CRM mostraba "sin pedidos", ceros en
+  // Facturación y podía duplicar clientes. Ahora falla y se conservan los
+  // últimos datos (cada pantalla ya muestra "No se pudo actualizar").
+  if (!r || r.ok === false || !Array.isArray(r.data)) {
+    throw new Error("No se pudo leer " + tab + (r && r.error ? ": " + String(r.error) : ""));
+  }
+  return r.data;
 }
 
 /** Guarda (crea o actualiza) un producto en la planilla, cruzando por nombre. */
