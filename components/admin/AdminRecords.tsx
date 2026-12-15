@@ -78,6 +78,8 @@ function telNacional(telefono: string | undefined): string {
     d = d.slice(2).replace(/^0/, "");
     if (d.startsWith("9")) d = d.slice(1);
   } else d = d.replace(/^0/, "");
+  // Cargado como «9 11 5096-5121» (el 9 de celular sin el 54): se le saca el 9.
+  if (d.length === 11 && d.startsWith("9")) d = d.slice(1);
   if (d.length === 12) {
     // número local con el 15 después del código de área (2, 3 o 4 dígitos)
     for (const k of [2, 3, 4]) if (d.slice(k, k + 2) === "15") { d = d.slice(0, k) + d.slice(k + 2); break; }

@@ -79,8 +79,15 @@ const PEDIDOS_CFG: RecordsConfig = {
     { key: "notas", label: "Notas", type: "textarea" },
   ],
   primary: (r) => r.cliente,
-  secondary: (r) =>
-    [r.detalle, r.monto ? `$${r.monto}` : "", r.pago].filter(Boolean).join(" · "),
+  // Fecha corta adelante (sin ella no se sabía de cuándo era cada pedido) y el
+  // monto con separador de miles, en naranja como en Compras.
+  monto: (r) => (r.monto ? `$${Math.round(Number(r.monto)).toLocaleString("es-AR")}` : ""),
+  secondary: (r) => {
+    const m = String(r.fecha || "").match(/^\d{4}-(\d{2})-(\d{2})/);
+    return [m ? `${m[2]}/${m[1]}` : "", r.detalle, r.pago].filter(Boolean).join(" · ");
+  },
+  searchable: true,
+  searchPlaceholder: "Buscar por cliente o producto…",
   estado: true,
   aprobar: true,
   deletable: true,
@@ -106,7 +113,7 @@ const COMPRAS_CFG: RecordsConfig = {
     return [r.proveedor || "Compra", m ? `${m[3]}/${m[2]}/${m[1]}` : ""].filter(Boolean).join(" · ");
   },
   // Lo gastado va en naranja, adelante del resumen.
-  monto: (r) => (r.total ? `$${Number(r.total).toLocaleString("es-AR")}` : ""),
+  monto: (r) => (r.total ? `$${Math.round(Number(r.total)).toLocaleString("es-AR")}` : ""),
   secondary: (r) => resumenCompra(r),
   destacar: /(\d+ unidades?)/,
   deletable: true,
@@ -186,6 +193,26 @@ export function AdminApp() {
   // el Panel, Clientes, Pedidos y Facturación abren con datos al instante.
   useEffect(() => {
     if (authed) prefetchTables("Pedidos", "Clientes");
+  }, [authed]);
+
+  // La app instalada queda abierta días enteros: al volver a la ventana se
+  // ponen al día pedidos, clientes y productos (antes mostraba números viejos
+  // hasta tocar «Actualizar»). Pedidos/Clientes no se repiten antes de 40 s
+  // (ensureTable) y los productos, como mucho cada 2 minutos.
+  useEffect(() => {
+    if (!authed) return;
+    let ultimaProductos = Date.now();
+    const alVolver = () => {
+      if (document.visibilityState !== "visible") return;
+      prefetchTables("Pedidos", "Clientes");
+      if (Date.now() - ultimaProductos > 120000) {
+        ultimaProductos = Date.now();
+        refreshProducts().catch(() => {});
+      }
+    };
+    document.addEventListener("visibilitychange", alVolver);
+    return () => document.removeEventListener("visibilitychange", alVolver);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authed]);
 
   useEffect(() => {
