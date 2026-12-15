@@ -57,6 +57,29 @@ export const CATEGORY_SEO: Record<string, CategorySeo> = {
     h2: "Comprar creatina online en Argentina",
     body: `Comprá creatina micronizada o monohidrato en Suple Market con 10% de descuento pagando por transferencia. ${ENVIO}`,
   },
+  granger: {
+    keyword: "granger proteicos",
+    variants: ["pancakes proteicos granger", "cookies proteicas granger"],
+    h1: "Granger: pancakes, cookies y cupcakes proteicos",
+    title: "Granger proteicos: comprar online",
+    description:
+      "Productos Granger en Suple Market: pancakes dulces, salados y keto, cookies y cupcake proteicos. 10% off por transferencia y envíos a todo el país.",
+    intro:
+      "Pancakes dulces, salados y keto, cookies y cupcake proteicos de Granger, para el desayuno o la merienda.",
+    h2: "Comprar Granger online",
+    body: `Elegí tu mezcla Granger y sumá proteína a la merienda. 10% de descuento pagando por transferencia. ${ENVIO}`,
+  },
+  vitaminas: {
+    keyword: "vitaminas y minerales",
+    variants: ["vitamina c", "citrato de magnesio", "omega 3"],
+    h1: "Vitaminas y minerales",
+    title: "Vitaminas y minerales: comprar online",
+    description:
+      "Vitaminas y minerales en Suple Market: vitamina C, citrato de magnesio y omega 3 en cápsulas. 10% off por transferencia y envíos a todo el país.",
+    intro: "Vitamina C, citrato de magnesio y omega 3 en cápsulas, de marcas originales.",
+    h2: "Comprar vitaminas online",
+    body: `Vitaminas y minerales originales con 10% de descuento pagando por transferencia. ${ENVIO}`,
+  },
   "pancakes-proteicos": {
     keyword: "pancakes proteicos",
     variants: ["pancakes con proteína", "mezcla para pancakes proteicos"],

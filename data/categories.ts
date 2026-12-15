@@ -53,11 +53,12 @@ export function categoryFromName(nombre: string): Category {
 export const categories: Category[] = [
   { slug: "proteinas", name: "Proteínas", tagline: "", shape: shapeForSlug("proteinas"), image: "/productos/protei-nas-1791159337812.jpg" },
   { slug: "creatina", name: "Creatina", tagline: "", shape: shapeForSlug("creatina"), image: "/productos/creatina-1791159328845.jpg" },
-  { slug: "pancakes-proteicos", name: "Pancakes PROTEICOS", tagline: "", shape: shapeForSlug("pancakes-proteicos"), image: "/productos/pancakes-proteicos-1791161879816.jpg" },
+  { slug: "granger", name: "Granger", tagline: "", shape: shapeForSlug("granger"), image: "/productos/pancakes-proteicos-1791161879816.jpg" },
   { slug: "kinesio-tape", name: "Kinesio TAPE", tagline: "", shape: shapeForSlug("kinesio-tape"), image: "/productos/kinesio-tape-1791159318671.jpg" },
   { slug: "shakers", name: "Shakers", tagline: "", shape: shapeForSlug("shakers"), image: "/productos/shakers-1791150078717.jpg" },
   { slug: "barritas", name: "Barritas", tagline: "", shape: shapeForSlug("barritas"), image: "/productos/barritas-1791394659660.jpg" },
   { slug: "combos", name: "Combos", tagline: "", shape: shapeForSlug("combos"), image: "/productos/combos-1791149845090.jpg" },
+  { slug: "vitaminas", name: "Vitaminas", tagline: "", shape: shapeForSlug("vitaminas"), image: "/productos/vitamina-c-1793235644056.jpg" },
 ];
 
 /**
