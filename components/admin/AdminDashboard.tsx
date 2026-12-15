@@ -182,7 +182,7 @@ export function AdminDashboard({ onGo, onProducto, onToast }: {
           {sinStock.length > 0 && (
             <div>
               <h2 className="mb-2 flex items-center gap-2 text-sm font-bold text-ink">
-                Sin stock
+                Sin stock o sin algún sabor
                 <span className="rounded-full bg-sale/10 px-2 py-0.5 text-[11px] font-bold text-sale">
                   {sinStock.length}
                 </span>
@@ -202,9 +202,17 @@ export function AdminDashboard({ onGo, onProducto, onToast }: {
                           {agotadas.length > 0 ? `Se agotó: ${agotadas.join(", ")}` : formatPrice(p.basePrice ?? p.price)}
                         </p>
                       </div>
-                      <span className="shrink-0 rounded-full bg-sale/10 px-2.5 py-1 text-xs font-bold text-sale">
-                        Sin stock
-                      </span>
+                      {/* Agotado entero en rojo; si solo faltan algunos sabores, en ámbar
+                          (el producto se sigue vendiendo con los otros). */}
+                      {agotadas.length > 0 ? (
+                        <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-700">
+                          Falta sabor
+                        </span>
+                      ) : (
+                        <span className="shrink-0 rounded-full bg-sale/10 px-2.5 py-1 text-xs font-bold text-sale">
+                          Sin stock
+                        </span>
+                      )}
                     </button>
                   </li>
                 ))}
