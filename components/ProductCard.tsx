@@ -7,7 +7,7 @@ import type { Product } from "@/lib/types";
 import { brandName } from "@/data/brands";
 import { categoryMap } from "@/data/categories";
 import { formatPrice } from "@/lib/format";
-import { PROMO_DESTACADOS, transferPrice } from "@/lib/config";
+import { PROMO_DESTACADOS, transferPrice, whatsappLink } from "@/lib/config";
 import { usePromoDestacados } from "@/lib/promo";
 import { useCart } from "@/context/CartContext";
 import { useProducts } from "@/context/ProductsContext";
@@ -146,19 +146,19 @@ export function ProductCard({ product, priority = false }: { product: Product; p
         <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted">
           {brandName(product.brand)}
         </p>
-        <h3 className="mt-0.5 line-clamp-2 min-h-[2.5rem] text-sm font-semibold leading-snug text-ink">
+        <h3 className="mt-0.5 line-clamp-2 min-h-[2.75em] text-sm font-semibold leading-snug text-ink">
           <Link href={`/producto/${product.slug}/`} className="hover:text-primary">
             {product.name}
           </Link>
         </h3>
 
         {/* Precios */}
-        <div className="mt-2 flex min-h-[1.75rem] items-end gap-2">
+        <div className="mt-2 flex min-h-[1.75rem] flex-wrap items-end gap-x-2">
           <span className="font-display text-xl font-black leading-none text-primary">
             {formatPrice(product.price)}
           </span>
           {product.oldPrice && (
-            <span className="mb-0.5 text-sm text-muted line-through">
+            <span className="mb-0.5 text-xs text-muted line-through sm:text-sm">
               {formatPrice(product.oldPrice)}
             </span>
           )}
@@ -209,17 +209,27 @@ export function ProductCard({ product, priority = false }: { product: Product; p
           >
             {agotado ? "Sin stock" : "Comprar"}
           </button>
-          <button
-            type="button"
-            disabled={agotado}
-            onClick={() => {
-              flyToCart(imgRef.current); // solo visual; addItem es el de siempre
-              addItem(product, cartOpts());
-            }}
-            className="btn btn-outline btn-md w-full whitespace-nowrap"
-          >
-            <CartIcon className="h-4.5 w-4.5" /> Agregar
-          </button>
+          {agotado ? (
+            <a
+              href={whatsappLink(`¡Hola! Avisenme cuando vuelva a haber stock de ${product.name}.`)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-outline btn-md w-full whitespace-nowrap"
+            >
+              Avisame
+            </a>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                flyToCart(imgRef.current); // solo visual; addItem es el de siempre
+                addItem(product, cartOpts());
+              }}
+              className="btn btn-outline btn-md w-full whitespace-nowrap"
+            >
+              <CartIcon className="h-4.5 w-4.5" /> Agregar
+            </button>
+          )}
         </div>
       </div>
     </article>

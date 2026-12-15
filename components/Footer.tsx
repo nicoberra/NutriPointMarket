@@ -122,12 +122,6 @@ export function Footer() {
             </ul>
           </div>
 
-          {/* Defensa del consumidor (placeholder AR) */}
-          <div className="mt-6 flex justify-center">
-            <span className="text-xs text-white/40">
-              Defensa de las y los consumidores. Para reclamos ingresá acá.
-            </span>
-          </div>
         </div>
       </div>
     </footer>

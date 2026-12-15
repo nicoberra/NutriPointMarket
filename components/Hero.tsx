@@ -12,7 +12,7 @@ export function Hero() {
   return (
     <section data-hero className="relative">
       <HeroIntro />
-      <div className="container-page relative grid items-start gap-8 pb-10 pt-2 sm:pb-12 lg:grid-cols-2 lg:pb-14">
+      <div className="container-page relative grid items-start gap-8 pb-6 pt-2 sm:pb-12 lg:grid-cols-2 lg:pb-14">
         {/* Texto */}
         <div className="max-w-xl">
           <span data-hero-badge className="badge mb-4 bg-primary/10 text-primary">
@@ -29,14 +29,14 @@ export function Hero() {
               Suplementos deportivos en Argentina
             </span>{" "}
             <span data-hero-split className="block">
-              Potenciá tu <span data-hero-hl className="inline-block text-secondary">rendimiento</span>
+              Potenciá tu <span data-hero-hl className="inline-block rounded-2xl bg-accent px-2.5 pb-1 text-primary">rendimiento</span>
             </span>
           </h1>
-          <p data-hero-text className="mt-4 max-w-md text-base text-muted sm:text-lg">
+          <p data-hero-text className="mt-4 hidden max-w-md text-base text-muted sm:block sm:text-lg">
             Suplementos deportivos seleccionados para acompañar tus objetivos: proteínas,
             creatinas y pancakes proteicos. Productos 100% originales.
           </p>
-          <div data-hero-cta className="mt-7 flex flex-wrap gap-3">
+          <div data-hero-cta className="mt-5 flex flex-wrap gap-3 sm:mt-7">
             <Link href="/productos" className="btn btn-primary btn-lg">
               Ver productos <ArrowRightIcon className="h-5 w-5" />
             </Link>
@@ -48,7 +48,7 @@ export function Hero() {
           {/* Mini beneficios */}
           <ul
             data-hero-benefits
-            className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-xs font-medium text-muted"
+            className="mt-8 hidden flex-wrap gap-x-6 gap-y-2 text-xs font-medium text-muted sm:flex"
           >
             <li className="flex items-center gap-1.5">
               <ShieldIcon className="h-4 w-4 text-primary" /> 100% originales

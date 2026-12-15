@@ -504,9 +504,23 @@ export function ProductDetail({ product: initial }: { product: Product }) {
               <CartIcon className="h-5 w-5" />
               {soldOut ? "Sin stock" : "Agregar al carrito"}
             </button>
-            <button onClick={buyNow} disabled={soldOut} className="btn btn-secondary btn-lg">
-              Comprar ahora
-            </button>
+            {soldOut ? (
+              // Agotado: en vez de un botón muerto, pedir el aviso por WhatsApp.
+              <a
+                href={whatsappLink(
+                  `¡Hola! Avisenme cuando vuelva a haber stock de ${product.name}${flavor ? ` (${flavor})` : ""}.`,
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-secondary btn-lg"
+              >
+                Avisame cuando vuelva
+              </a>
+            ) : (
+              <button onClick={buyNow} className="btn btn-secondary btn-lg">
+                Comprar ahora
+              </button>
+            )}
           </div>
 
           {/* Medios de pago, a la vista antes de decidir */}

@@ -4,10 +4,10 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Product } from "@/lib/types";
 import { formatPrice } from "@/lib/format";
-import { PROMO_DESTACADOS, transferPrice } from "@/lib/config";
+import { PROMO_DESTACADOS, transferPrice, whatsappLink } from "@/lib/config";
 import { useCart } from "@/context/CartContext";
 import { useProducts } from "@/context/ProductsContext";
-import { comboComponents } from "@/lib/stock";
+import { comboComponents, sePuedeVender } from "@/lib/stock";
 import { flyToCart } from "@/lib/motion";
 import { SmartImg } from "@/components/SmartImg";
 import { ProductVisual } from "./ProductVisual";
@@ -50,7 +50,11 @@ export function PromoCuentaRegresiva({ products }: { products: Product[] }) {
   }, []);
   const enPromo = restante !== null && restante > 0;
   const { d, h, m } = partes(restante ?? 0);
-  const lista = products.filter((p) => p.image);
+  // Primero lo que se puede comprar: los agotados van al final (no ocupan los
+  // primeros lugares de la home). sort es estable, así se respeta el orden de la planilla.
+  const lista = products
+    .filter((p) => p.image)
+    .sort((a, b) => Number(!sePuedeVender(a)) - Number(!sePuedeVender(b)));
 
   return (
     <section id="elegidos" className="container-page scroll-mt-28 py-10 sm:py-14" aria-labelledby="promo-titulo">
@@ -118,7 +122,7 @@ function Tarjeta({ product }: { product: Product }) {
   const imgRef = useRef<HTMLImageElement>(null);
   // Con sabores (o combo con sabores a elegir) se elige en la ficha.
   const eligeSabor = product.flavors.length > 0 || comboComponents(product, todos).some(({ comp }) => comp.flavors.length > 0);
-  const sinStock = product.inStock === false;
+  const sinStock = !sePuedeVender(product);
   const ficha = `/producto/${product.slug}/`;
   const shape = categoryMap[product.category]?.shape ?? "tub";
   return (
@@ -143,7 +147,7 @@ function Tarjeta({ product }: { product: Product }) {
           </span>
         )}
       </Link>
-      <h3 className="mt-2.5 line-clamp-2 min-h-[2.5rem] font-display text-sm font-bold leading-tight text-ink sm:text-[15px]">
+      <h3 className="mt-2.5 line-clamp-2 min-h-[2.75em] font-display text-sm font-bold leading-snug text-ink sm:text-[15px]">
         <Link href={ficha} className="hover:text-primary">
           {product.name}
         </Link>
@@ -154,7 +158,15 @@ function Tarjeta({ product }: { product: Product }) {
       </p>
       <div className="mt-auto pt-2.5">
         {sinStock ? (
-          <span className="btn btn-md w-full cursor-default bg-page-soft text-muted">Sin stock</span>
+          <a
+            href={whatsappLink(`¡Hola! Avisenme cuando vuelva a haber stock de ${product.name}.`)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn-md w-full whitespace-nowrap bg-page-soft text-sm font-bold text-primary hover:bg-accent-soft"
+            aria-label={`Sin stock: avisame por WhatsApp cuando vuelva ${product.name}`}
+          >
+            Sin stock · Avisame
+          </a>
         ) : eligeSabor ? (
           <Link href={ficha} className="btn btn-md w-full bg-accent font-bold text-primary hover:brightness-105">
             Elegir sabor

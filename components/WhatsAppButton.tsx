@@ -1,10 +1,15 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { whatsappLink } from "@/lib/config";
 import { WhatsappIcon } from "./Icons";
 
 /** Botón flotante de WhatsApp (abajo a la derecha) con un pulso sutil cada 5 s. */
 export function WhatsAppButton() {
+  // En el checkout tapaba el formulario y el botón de confirmar; ahí ya hay un
+  // enlace «¿Dudas antes de pagar? Escribinos por WhatsApp».
+  const path = usePathname() ?? "";
+  if (path.startsWith("/checkout")) return null;
   return (
     <div className="fixed bottom-5 right-5 z-[85]">
       {/* Onda de pulso (solo transform/opacity; se frena con "reducir movimiento") */}
