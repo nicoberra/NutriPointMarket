@@ -63,42 +63,60 @@ export function NutriRecomendada() {
             </p>
           </div>
 
-          {/* Tres columnas */}
-          <div className="mt-6 grid gap-6 border-t border-line pt-6 sm:grid-cols-3">
-            <div>
-              <p className="text-xs font-bold text-primary">Especialidad</p>
-              <ul className="mt-1.5 space-y-1 text-sm text-ink">
-                {NUTRI.tags.map((t, i) => (
-                  <li
-                    key={t}
-                    className={
-                      i === 0
-                        ? "-mx-2 flex items-start justify-start gap-1.5 rounded-lg bg-accent/25 px-2 py-1 font-bold text-primary"
-                        : "flex items-start justify-start gap-1.5"
-                    }
-                  >
-                    <CheckIcon className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${i === 0 ? "text-primary" : "text-accent"}`} /> <span>{t}</span>
-                  </li>
-                ))}
-              </ul>
+          {/* Tres columnas. En celular van plegadas (antes la tarjeta ocupaba varias
+              pantallas): se ven con «Ver especialidades y formación». */}
+          <details className="group mt-5 border-t border-line pt-4 sm:hidden">
+            <summary className="flex cursor-pointer list-none items-center justify-center gap-1.5 text-sm font-bold text-primary [&::-webkit-details-marker]:hidden">
+              Ver especialidades y formación
+              <span aria-hidden className="transition-transform group-open:rotate-180">▾</span>
+            </summary>
+            <div className="mt-4">
+              <Detalle />
             </div>
-            <div>
-              <p className="text-xs font-bold text-primary">Cómo trabaja</p>
-              <p className="mt-1.5 text-sm leading-relaxed text-ink">{NUTRI.bio}</p>
-            </div>
-            <div>
-              <p className="text-xs font-bold text-primary">Formación</p>
-              <ul className="mt-1.5 space-y-1 text-sm text-ink">
-                {NUTRI.training.map((t) => (
-                  <li key={t} className="flex items-start justify-start gap-1.5">
-                    <CheckIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" /> <span>{t}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+          </details>
+          <div className="mt-6 hidden border-t border-line pt-6 sm:block">
+            <Detalle />
           </div>
         </div>
       </Reveal>
     </section>
+  );
+}
+
+function Detalle() {
+  return (
+      <div className="grid gap-6 sm:grid-cols-3">
+        <div>
+          <p className="text-xs font-bold text-primary">Especialidad</p>
+          <ul className="mt-1.5 space-y-1 text-sm text-ink">
+            {NUTRI.tags.map((t, i) => (
+              <li
+                key={t}
+                className={
+                  i === 0
+                    ? "-mx-2 flex items-start justify-start gap-1.5 rounded-lg bg-accent/25 px-2 py-1 font-bold text-primary"
+                    : "flex items-start justify-start gap-1.5"
+                }
+              >
+                <CheckIcon className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${i === 0 ? "text-primary" : "text-accent"}`} /> <span>{t}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div>
+          <p className="text-xs font-bold text-primary">Cómo trabaja</p>
+          <p className="mt-1.5 text-sm leading-relaxed text-ink">{NUTRI.bio}</p>
+        </div>
+        <div>
+          <p className="text-xs font-bold text-primary">Formación</p>
+          <ul className="mt-1.5 space-y-1 text-sm text-ink">
+            {NUTRI.training.map((t) => (
+              <li key={t} className="flex items-start justify-start gap-1.5">
+                <CheckIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" /> <span>{t}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
   );
 }

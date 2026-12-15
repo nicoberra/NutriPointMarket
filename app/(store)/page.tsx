@@ -25,20 +25,26 @@ export default function HomePage() {
           <div className="absolute -right-24 top-0 h-[28rem] w-[28rem] rounded-full bg-accent/25 blur-3xl" />
           <div className="absolute -bottom-24 left-1/4 h-80 w-80 rounded-full bg-secondary/30 blur-3xl" />
         </div>
-        <div className="relative">
-          {/* Logo arriba de las categorías (solo en celular) */}
-          <div className="flex justify-center px-4 pt-6 lg:hidden">
+        {/* En celular: logo compacto → propuesta y botones → categorías, para que en la
+            primera pantalla se vea qué vendemos y cómo comprar (antes el logo ocupaba casi todo).
+            En compu el orden sigue siendo categorías → hero con el logo a la derecha. */}
+        <div className="relative flex flex-col">
+          <div className="order-1 flex justify-center px-4 pt-4 lg:hidden">
             <SmartImg
               src={MASCOTA.logo}
               alt="Suple Market"
-              sizes="300px"
+              sizes="200px"
               fetchPriority="high"
               decoding="async"
-              className="w-full max-w-[300px] object-contain"
+              className="w-full max-w-[200px] object-contain"
             />
           </div>
-          <CategoryCarousel />
-          <Hero />
+          <div className="order-3 lg:order-2">
+            <CategoryCarousel />
+          </div>
+          <div className="order-2 lg:order-3">
+            <Hero />
+          </div>
         </div>
       </div>
 

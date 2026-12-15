@@ -21,8 +21,8 @@ const SORTS: { key: SortKey; label: string }[] = [
   { key: "destacados", label: "Destacados" },
   { key: "mas-vendidos", label: "Más vendidos" },
   { key: "novedades", label: "Novedades" },
-  { key: "precio-asc", label: "Precio: menor a mayor" },
-  { key: "precio-desc", label: "Precio: mayor a menor" },
+  { key: "precio-asc", label: "Menor precio" },
+  { key: "precio-desc", label: "Mayor precio" },
 ];
 
 /** Tope del filtro de precio si no hay productos cargados. */
@@ -307,7 +307,7 @@ export function Catalog({
                   aria-label="Ordenar productos"
                   value={sort}
                   onChange={(e) => setSort(e.target.value as SortKey)}
-                  className="input h-10 w-auto cursor-pointer pr-8 text-sm"
+                  className="input h-10 w-auto min-w-0 max-w-[9.5rem] cursor-pointer pr-8 text-sm sm:max-w-none"
                 >
                   {SORTS.map((s) => (
                     <option key={s.key} value={s.key}>

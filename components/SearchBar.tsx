@@ -67,13 +67,13 @@ export function SearchBar({
             }}
             onFocus={() => setOpen(true)}
             onBlur={() => setTimeout(() => setOpen(false), 150)}
-            placeholder="¿Qué estás buscando?"
+            placeholder="Buscar proteína, creatina…"
             aria-label="Buscar productos, marcas o categorías"
-            className="h-11 w-full rounded-full border border-transparent bg-white pl-12 pr-24 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
+            className="h-11 w-full rounded-full border border-transparent bg-white pl-12 pr-4 text-sm text-ink sm:pr-24 placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
           />
           <button
             type="submit"
-            className="absolute right-1.5 top-1/2 h-8 -translate-y-1/2 rounded-full bg-accent px-4 text-xs font-bold text-primary transition-colors hover:brightness-105"
+            className="absolute right-1.5 top-1/2 hidden h-8 -translate-y-1/2 rounded-full bg-accent px-4 sm:block text-xs font-bold text-primary transition-colors hover:brightness-105"
           >
             Buscar
           </button>

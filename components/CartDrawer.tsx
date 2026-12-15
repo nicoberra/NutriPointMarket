@@ -6,9 +6,10 @@ import { useCart } from "@/context/CartContext";
 import { categoryMap } from "@/data/categories";
 import { brandName } from "@/data/brands";
 import { formatPrice } from "@/lib/format";
-import { MASCOTA } from "@/lib/config";
+import { MASCOTA, transferPrice } from "@/lib/config";
 import { ENVIO_GRATIS_DESDE } from "@/lib/envios";
 import { ProductVisual } from "./ProductVisual";
+import { CheckoutSugeridos } from "./CheckoutSugeridos";
 import { QuantitySelector } from "./QuantitySelector";
 import { itemMax } from "@/lib/stock";
 import { useProducts } from "@/context/ProductsContext";
@@ -18,6 +19,11 @@ export function CartDrawer() {
   const { items, isOpen, closeCart, subtotal, setQuantity, removeItem, count } =
     useCart();
   const { products: allProducts } = useProducts();
+  // Mismo cálculo que el checkout: precio con transferencia de cada producto.
+  const totalTransferencia = items.reduce(
+    (sum, i) => sum + (i.product.basePrice ?? transferPrice(i.product.price)) * i.quantity,
+    0,
+  );
 
   useEffect(() => {
     document.body.style.overflow = isOpen ? "hidden" : "";
@@ -180,6 +186,8 @@ export function CartDrawer() {
                   </li>
                 ))}
               </ul>
+              {/* Complementos de lo que hay en el carrito (antes solo aparecían en el checkout) */}
+              <CheckoutSugeridos />
             </div>
 
             {/* Footer */}
@@ -199,11 +207,18 @@ export function CartDrawer() {
                   />
                 </div>
               </div>
-              <div className="mb-3 flex items-center justify-between">
-                <span className="text-sm text-muted">Subtotal</span>
-                <span className="font-display text-xl font-extrabold text-primary">
-                  {formatPrice(subtotal)}
-                </span>
+              <div className="mb-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-muted">Subtotal</span>
+                  <span className="font-display text-xl font-extrabold text-primary">
+                    {formatPrice(subtotal)}
+                  </span>
+                </div>
+                {totalTransferencia < subtotal && (
+                  <p className="mt-0.5 text-right text-xs font-bold text-green-700">
+                    {formatPrice(totalTransferencia)} pagando con transferencia
+                  </p>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <Link

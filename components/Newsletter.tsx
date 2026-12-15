@@ -58,7 +58,7 @@ export function Newsletter() {
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="Tu email"
                 aria-label="Tu email"
-                className="input h-12 flex-1"
+                className="input h-12 shrink-0 sm:flex-1"
               />
               <button type="submit" className="btn btn-primary btn-lg shrink-0">
                 Quiero sumarme
