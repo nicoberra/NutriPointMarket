@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useCart } from "@/context/CartContext";
 import { categoryMap } from "@/data/categories";
 import { brandName } from "@/data/brands";
@@ -12,6 +12,7 @@ import { ProductVisual } from "./ProductVisual";
 import { CheckoutSugeridos } from "./CheckoutSugeridos";
 import { QuantitySelector } from "./QuantitySelector";
 import { itemMax } from "@/lib/stock";
+import { clubEstado, type ClubEstado } from "@/lib/api";
 import { useProducts } from "@/context/ProductsContext";
 import { CartIcon, CloseIcon, TrashIcon, TruckIcon, ArrowRightIcon } from "./Icons";
 
@@ -24,6 +25,20 @@ export function CartDrawer() {
     (sum, i) => sum + (i.product.basePrice ?? transferPrice(i.product.price)) * i.quantity,
     0,
   );
+
+  // Club de sellos: se consulta una vez (solo la configuración, sin datos del
+  // cliente) la primera vez que se abre el carrito. Si está apagado, no se ve.
+  const [club, setClub] = useState<ClubEstado | null>(null);
+  useEffect(() => {
+    if (!isOpen || club) return;
+    let vivo = true;
+    clubEstado().then((e) => {
+      if (vivo && e) setClub(e);
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [isOpen, club]);
 
   useEffect(() => {
     document.body.style.overflow = isOpen ? "hidden" : "";
@@ -188,6 +203,12 @@ export function CartDrawer() {
               </ul>
               {/* Complementos de lo que hay en el carrito (antes solo aparecían en el checkout) */}
               <CheckoutSugeridos />
+              {club?.activo && club.premio > 0 && (
+                <p className="mx-4 mb-4 rounded-xl border border-accent bg-accent-soft px-3 py-2.5 text-sm text-primary">
+                  🎁 <b>Club Suple:</b> cada compra suma un sello. En la {club.meta}ª compra te descontamos{" "}
+                  <b>{formatPrice(club.premio)}</b>.
+                </p>
+              )}
             </div>
 
             {/* Footer */}

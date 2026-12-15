@@ -6,6 +6,7 @@ import { HomeCarousel } from "@/components/HomeCarousel";
 import { PromoBannerRow } from "@/components/PromoBanner";
 import { Newsletter } from "@/components/Newsletter";
 import { NutriRecomendada } from "@/components/NutriRecomendada";
+import { ObjetivosHome } from "@/components/ObjetivosHome";
 import { SmartImg } from "@/components/SmartImg";
 import type { Metadata } from "next";
 
@@ -51,6 +52,9 @@ export default function HomePage() {
       <TrustStrip />
 
       <HomeCarousel kind="onSale" />
+
+      {/* Atajos por objetivo (masa muscular, fuerza, snacks, regalos, bienestar) */}
+      <ObjetivosHome />
 
       <PromoBannerRow />
 

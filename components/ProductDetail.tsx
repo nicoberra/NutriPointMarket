@@ -19,6 +19,7 @@ import { Rating } from "./Rating";
 import { QuantitySelector } from "./QuantitySelector";
 import { FavoriteButton } from "./FavoriteButton";
 import { SmartImg } from "@/components/SmartImg";
+import { CalculadorEnvio } from "./CalculadorEnvio";
 import {
   CartIcon,
   ShieldIcon,
@@ -533,6 +534,9 @@ export function ProductDetail({ product: initial }: { product: Product }) {
             </span>
             <span>Débito, crédito o dinero en cuenta</span>
           </div>
+
+          {/* Costo de envío antes del checkout (mismas zonas y precios) */}
+          {!product.freeShipping && <CalculadorEnvio subtotal={shown.price * qty} />}
 
           {/* Consulta directa por este producto */}
           <a

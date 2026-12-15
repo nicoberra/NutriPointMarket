@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { Product } from "@/lib/types";
 import { brandName } from "@/data/brands";
@@ -22,7 +21,6 @@ import { SmartImg } from "@/components/SmartImg";
 export function ProductCard({ product, priority = false }: { product: Product; priority?: boolean }) {
   const { addItem } = useCart();
   const { products: allProducts, live } = useProducts();
-  const router = useRouter();
   const imgRef = useRef<HTMLImageElement>(null);
   const hasFlavors = product.flavors.length > 0;
   // Combo: por cada producto del combo que tenga variantes, un selector en la
@@ -196,27 +194,19 @@ export function ProductCard({ product, priority = false }: { product: Product; p
           ))}
         </div>
 
-        {/* CTA: siempre al pie de la tarjeta → botones alineados en toda la fila */}
-        <div className="mt-auto space-y-2 pt-3">
-          <button
-            type="button"
-            disabled={agotado}
-            onClick={() => {
-              addItem(product, { ...cartOpts(false), keep: true });
-              router.push("/checkout");
-            }}
-            className="btn btn-primary btn-md w-full"
-          >
-            {agotado ? "Sin stock" : "Comprar"}
-          </button>
+        {/* CTA único al pie de la tarjeta (antes «Comprar» + «Agregar»: dos
+            botones iguales confundían). Agrega y abre el carrito, que tiene
+            «Finalizar compra». Agotado: aviso por WhatsApp. */}
+        <div className="mt-auto pt-3">
           {agotado ? (
             <a
               href={whatsappLink(`¡Hola! Avisenme cuando vuelva a haber stock de ${product.name}.`)}
               target="_blank"
               rel="noopener noreferrer"
-              className="btn btn-outline btn-md w-full whitespace-nowrap"
+              aria-label={`Sin stock: avisame cuando vuelva ${product.name}`}
+              className="btn btn-md w-full whitespace-nowrap bg-page-soft text-sm font-bold text-primary hover:bg-accent-soft"
             >
-              Avisame
+              Sin stock · Avisame
             </a>
           ) : (
             <button
@@ -225,7 +215,7 @@ export function ProductCard({ product, priority = false }: { product: Product; p
                 flyToCart(imgRef.current); // solo visual; addItem es el de siempre
                 addItem(product, cartOpts());
               }}
-              className="btn btn-outline btn-md w-full whitespace-nowrap"
+              className="btn btn-primary btn-md w-full whitespace-nowrap"
             >
               <CartIcon className="h-4.5 w-4.5" /> Agregar
             </button>
