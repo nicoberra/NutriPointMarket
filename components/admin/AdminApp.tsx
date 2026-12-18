@@ -144,6 +144,8 @@ export function AdminApp() {
   const [section, setSection] = useState<Section>("dashboard");
   // Producto que el Inicio pide abrir en Productos (avisos "Sin foto" / "Sin stock").
   const [productoBuscado, setProductoBuscado] = useState("");
+  // Pedido que se abre para editar al tocarlo en Facturación (Plata actual).
+  const [pedidoAbrir, setPedidoAbrir] = useState("");
   const ir = (s: Section) => {
     setProductoBuscado("");
     setSection(s);
@@ -394,7 +396,14 @@ export function AdminApp() {
               }}
             />
           )}
-          {section === "facturacion" && <AdminBilling />}
+          {section === "facturacion" && (
+            <AdminBilling
+              onPedido={(id) => {
+                setPedidoAbrir(id);
+                setSection("pedidos");
+              }}
+            />
+          )}
           {section === "productos" && <AdminProducts onToast={setToast} busquedaInicial={productoBuscado} />}
           {section === "clientes" && (
             <div className="space-y-4">
@@ -405,7 +414,7 @@ export function AdminApp() {
             </div>
           )}
           {section === "pedidos" && (
-            <AdminRecords config={PEDIDOS_CFG} onToast={setToast} />
+            <AdminRecords config={PEDIDOS_CFG} onToast={setToast} abrirId={pedidoAbrir} onAbierto={() => setPedidoAbrir("")} />
           )}
           {section === "compras" && (
             <div className="space-y-4">
