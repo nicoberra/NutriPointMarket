@@ -15,7 +15,7 @@ function ddmm(d: Date): string {
  * Facturación · Plata actual: automática. Ventas cobradas desde la última
  * compra mayorista, separadas por cómo pagó cada cliente. No se carga nada.
  */
-export function CajaPanel() {
+export function CajaPanel({ onPedido }: { onPedido?: (id: string) => void } = {}) {
   const [pedidos, setPedidos] = useState<Fila[] | null>(() => peekTable<Fila>("Pedidos"));
   const [compras, setCompras] = useState<Fila[] | null>(() => peekTable<Fila>("Compras"));
 
@@ -39,15 +39,26 @@ export function CajaPanel() {
     const filas = res?.pedidosPorMedio[medio] ?? [];
     if (!filas.length) return null;
     return (
-      <ul id={id} className="animate-slide-up sm:mt-3 divide-y divide-line rounded-xl border border-line motion-reduce:animate-none">
+      <ul id={id} className="animate-slide-up sm:mt-3 divide-y divide-line overflow-hidden rounded-xl border border-line motion-reduce:animate-none">
               {filas.map((r, i) => (
-                <li key={String(r.id ?? i)} className="flex items-start justify-between gap-3 px-4 py-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-ink">{String(r.cliente ?? "") || "Sin nombre"}</p>
-                    <p className="text-xs text-muted">{String(r.fecha ?? "").replace(/^(\d{4})-(\d{2})-(\d{2})/, "$3/$2/$1")}</p>
-                    {r.detalle ? <p className="mt-0.5 line-clamp-2 text-xs text-muted">{String(r.detalle).replace(/ \| /g, " · ")}</p> : null}
-                  </div>
-                  <p className="shrink-0 text-sm font-bold text-ink">{formatPrice(Number(String(r.monto ?? "").replace(/[^\d.,-]/g, "").replace(",", ".")) || 0)}</p>
+                <li key={String(r.id ?? i)}>
+                  <button
+                    type="button"
+                    onClick={() => r.id && onPedido?.(String(r.id))}
+                    disabled={!r.id || !onPedido}
+                    aria-label={`Editar el pedido de ${String(r.cliente ?? "") || "sin nombre"}`}
+                    className="flex w-full items-start justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-page-soft active:bg-accent-soft disabled:cursor-default disabled:hover:bg-transparent motion-reduce:transition-none"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-ink">{String(r.cliente ?? "") || "Sin nombre"}</p>
+                      <p className="text-xs text-muted">{String(r.fecha ?? "").replace(/^(\d{4})-(\d{2})-(\d{2})/, "$3/$2/$1")}</p>
+                      {r.detalle ? <p className="mt-0.5 line-clamp-2 text-xs text-muted">{String(r.detalle).replace(/ \| /g, " · ")}</p> : null}
+                    </div>
+                    <span className="flex shrink-0 items-center gap-2">
+                      <span className="text-sm font-bold text-ink">{formatPrice(Number(String(r.monto ?? "").replace(/[^\d.,-]/g, "").replace(",", ".")) || 0)}</span>
+                      {onPedido && r.id ? <span aria-hidden className="text-muted">›</span> : null}
+                    </span>
+                  </button>
                 </li>
               ))}
             </ul>

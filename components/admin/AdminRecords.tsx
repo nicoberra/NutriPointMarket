@@ -98,9 +98,14 @@ export function AdminRecords({
   config,
   onToast,
   orderConfig,
+  abrirId,
+  onAbierto,
 }: {
   config: RecordsConfig;
   onToast: (m: string) => void;
+  /** Id de un pedido para abrirlo directo en edición (viene de Facturación). */
+  abrirId?: string;
+  onAbierto?: () => void;
   /** Config de Pedidos (para crear un pedido desde la ficha de un cliente) */
   orderConfig?: RecordsConfig;
 }) {
@@ -121,6 +126,14 @@ export function AdminRecords({
   const [editRow, setEditRow] = useState<Row | null>(null);
   const [orderFor, setOrderFor] = useState<Row | null>(null);
   const [editOrder, setEditOrder] = useState<Row | null>(null);
+  // Al llegar desde Facturación con un pedido elegido, se abre su edición apenas cargan los datos.
+  useEffect(() => {
+    if (!abrirId || config.tab !== "Pedidos") return;
+    const r = rows.find((x) => String(x.id ?? "") === abrirId);
+    if (!r) return;
+    setEditOrder(r);
+    onAbierto?.();
+  }, [abrirId, rows, config.tab]); // eslint-disable-line react-hooks/exhaustive-deps
   const loadPedidos = (forzar = false) => {
     if (!isClientes) return;
     const cached = peekTable<Row>("Pedidos");

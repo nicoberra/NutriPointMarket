@@ -40,7 +40,7 @@ function dm(d: Date): string {
 }
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 
-export function AdminBilling() {
+export function AdminBilling({ onPedido }: { onPedido?: (id: string) => void } = {}) {
   const [sales, setSales] = useState<Sale[]>([]);
   // Compras de mercadería (pestaña "Compras"): lo gastado, para ver el resultado real.
   const [compras, setCompras] = useState<{ amount: number; date: Date }[]>([]);
@@ -197,7 +197,7 @@ export function AdminBilling() {
   return (
     <div className="space-y-6">
       {/* Plata que debería haber: saldo + ventas cobradas − compras, por medio de pago */}
-      <CajaPanel />
+      <CajaPanel onPedido={onPedido} />
 
       {/* Facturación */}
       <section>
