@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { useConfirm } from "./useConfirm";
 import { OrderSheet } from "./OrderSheet";
 import { MoneyInput } from "./MoneyInput";
-import { CompraDetail, CompraSheet } from "./Compras";
-import { addRow, updateRow, deleteRowDetalle, aprobarPedido, sumarCompraAlStock, localAsset, lastApiError } from "@/lib/api";
+import { CompraSheet } from "./Compras";
+import { addRow, updateRow, deleteRowDetalle, aprobarPedido, localAsset, lastApiError } from "@/lib/api";
 import { peekTable, fetchTable, ensureTable, subscribeTable, patchTable } from "@/lib/tableCache";
 import { useProducts } from "@/context/ProductsContext";
 import { formatPrice } from "@/lib/format";
@@ -94,6 +94,13 @@ export function whatsappCliente(telefono: string | undefined, texto = ""): strin
   return `https://wa.me/${num}${texto ? `?text=${encodeURIComponent(texto)}` : ""}`;
 }
 
+/** Fecha y hora local «AAAA-MM-DD HH:MM», como las guarda la planilla. */
+function ahoraTexto(): string {
+  const d = new Date();
+  const p2 = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+}
+
 export function AdminRecords({
   config,
   onToast,
@@ -103,7 +110,7 @@ export function AdminRecords({
 }: {
   config: RecordsConfig;
   onToast: (m: string) => void;
-  /** Id de un pedido para abrirlo directo en edición (viene de Facturación). */
+  /** Id de un pedido o compra para abrirlo directo en edición (viene de Facturación). */
   abrirId?: string;
   onAbierto?: () => void;
   /** Config de Pedidos (para crear un pedido desde la ficha de un cliente) */
@@ -128,10 +135,11 @@ export function AdminRecords({
   const [editOrder, setEditOrder] = useState<Row | null>(null);
   // Al llegar desde Facturación con un pedido elegido, se abre su edición apenas cargan los datos.
   useEffect(() => {
-    if (!abrirId || config.tab !== "Pedidos") return;
+    if (!abrirId || (config.tab !== "Pedidos" && config.tab !== "Compras")) return;
     const r = rows.find((x) => String(x.id ?? "") === abrirId);
     if (!r) return;
-    setEditOrder(r);
+    if (config.tab === "Pedidos") setEditOrder(r);
+    else setEditRow(r);
     onAbierto?.();
   }, [abrirId, rows, config.tab]); // eslint-disable-line react-hooks/exhaustive-deps
   const loadPedidos = (forzar = false) => {
@@ -157,7 +165,8 @@ export function AdminRecords({
         (name !== "" && String(p.cliente ?? "").trim().toLowerCase() === name),
     );
   };
-  const openRow = (r: Row) => (config.detail ? setDetailRow(r) : setClientRow(r));
+  // Compras: tocar una compra abre directo su edición (ahí también se suma al stock).
+  const openRow = (r: Row) => (config.tab === "Compras" ? setEditRow(r) : config.detail ? setDetailRow(r) : setClientRow(r));
 
   // Muestra al instante lo último cargado y actualiza en segundo plano
   // (más reciente primero). Solo muestra "Cargando…" la primera vez.
@@ -194,6 +203,26 @@ export function AdminRecords({
   };
   const detalleError = () => (lastApiError ? `: ${lastApiError}` : " (reintentá)");
 
+  // Guardado al instante: el cambio se ve enseguida (lista, Facturación, Inicio),
+  // la ventana se cierra y la planilla se actualiza por detrás. Si falla, avisa
+  // y vuelve a los datos reales.
+  const aplicarLocal = (tab: string, fn: (rows: Row[]) => Row[]) => {
+    patchTable(tab, fn as unknown as Parameters<typeof patchTable>[1]);
+    if (tab === config.tab) setRows((prev) => [...fn([...prev].reverse())].reverse());
+  };
+  const enSegundoPlano = (tarea: () => Promise<boolean>, okMsg: string | (() => Promise<string>), extra?: (forzar?: boolean) => void) => {
+    (async () => {
+      try {
+        const ok = await tarea();
+        onToast(ok ? (typeof okMsg === "string" ? okMsg : await okMsg().catch(() => "Guardado ✓")) : "No se pudo guardar" + detalleError() + " · se volvió a lo anterior");
+      } catch {
+        onToast("Tardó demasiado: verificá si se guardó");
+        tardo.current = true;
+      }
+      recargar(extra);
+    })();
+  };
+
   // Todas las acciones con try/catch: si la planilla tarda o falla, avisa y
   // recarga (para volver a la verdad) en vez de quedar trabado o mentir.
   // Pedido cargado a mano desde Pedidos: si esa persona todavía no está en
@@ -222,64 +251,55 @@ export function AdminRecords({
 
   const handleAdd = async (obj: Row) => {
     if (saving) return;
-    setSaving(true);
-    try {
-      // id fijo para esta alta: si la solicitud llega dos veces, no se duplica
-      if (!obj.id && config.tab !== "Clientes") obj = { ...obj, id: "id" + Date.now() + String(Math.floor(Math.random() * 1000)).padStart(3, "0") };
-      const ok = await addRow(config.tab, obj);
-      if (ok) setAdding(false);
-      let clienteNuevo = false;
-      if (ok && config.tab === "Pedidos") clienteNuevo = await anotarClienteDelPedido(obj).catch(() => false);
-      onToast(ok ? (clienteNuevo ? "Guardado ✓ · cliente agregado a Clientes" : "Guardado ✓") : "No se pudo guardar" + detalleError());
-    } catch {
-      onToast("Tardó demasiado: verificá si se guardó");
-      tardo.current = true;
-    } finally {
-      setSaving(false);
+    // Clientes: el id lo pone la planilla, así que se espera la respuesta.
+    if (config.tab === "Clientes") {
+      setSaving(true);
+      try {
+        const ok = await addRow(config.tab, obj);
+        if (ok) setAdding(false);
+        onToast(ok ? "Guardado ✓" : "No se pudo guardar" + detalleError());
+      } catch {
+        onToast("Tardó demasiado: verificá si se guardó");
+        tardo.current = true;
+      } finally {
+        setSaving(false);
+      }
+      recargar(loadPedidos);
+      return;
     }
-    recargar(loadPedidos);
+    // id fijo para esta alta: si la solicitud llega dos veces, no se duplica
+    if (!obj.id) obj = { ...obj, id: "id" + Date.now() + String(Math.floor(Math.random() * 1000)).padStart(3, "0") };
+    const fila: Row = { ...obj, fecha: obj.fecha || ahoraTexto() };
+    if (config.tab === "Pedidos") fila.descontado = "sí";
+    if (config.tab === "Compras") fila.sumado = obj.sumar === "sí" ? "sí" : obj.sumar === "no" ? "no" : fila.sumado ?? "";
+    aplicarLocal(config.tab, (rows) => (rows.some((r) => r.id === fila.id) ? rows : [...rows, fila]));
+    setAdding(false);
+    enSegundoPlano(
+      () => addRow(config.tab, obj),
+      async () =>
+        config.tab === "Pedidos" && (await anotarClienteDelPedido(obj).catch(() => false))
+          ? "Guardado ✓ · cliente agregado a Clientes"
+          : "Guardado ✓",
+      loadPedidos,
+    );
   };
 
   const handleEdit = async (obj: Row) => {
     if (!editRow) return;
-    setSaving(true);
-    try {
-      const r = await updateRow(config.tab, editRow.id, obj);
-      onToast(r === false ? "No se pudo guardar" + detalleError() : "Datos actualizados ✓");
-      if (r !== false) {
-        setEditRow(null);
-        setClientRow((c) => (c && c.id === editRow.id ? { ...c, ...obj } : c));
-      }
-    } catch {
-      onToast("Tardó demasiado: verificá si se guardó");
-      tardo.current = true;
-    } finally {
-      setSaving(false);
-    }
-    recargar();
+    const id = editRow.id;
+    const cambios: Row = config.tab === "Compras" && obj.sumar === "sí" ? { ...obj, sumado: "sí" } : obj;
+    aplicarLocal(config.tab, (rows) => rows.map((r) => (r.id === id ? { ...r, ...cambios } : r)));
+    setClientRow((c) => (c && c.id === id ? { ...c, ...obj } : c));
+    setEditRow(null);
+    enSegundoPlano(() => updateRow(config.tab, id, obj), "Datos actualizados ✓");
   };
 
   const handleAddOrder = async (obj: Row) => {
-    if (!orderConfig || saving) return;
-    setSaving(true);
-    try {
-      const ok = await addRow(orderConfig.tab, obj);
-      onToast(ok ? "Pedido creado ✓ (stock descontado)" : "No se pudo guardar" + detalleError());
-      if (ok) {
-        setOrderFor(null);
-        // Aparece al instante en el historial; la recarga trae la fila real.
-        const ahora = new Date();
-        const p2 = (n: number) => String(n).padStart(2, "0");
-        const fecha = `${ahora.getFullYear()}-${p2(ahora.getMonth() + 1)}-${p2(ahora.getDate())} ${p2(ahora.getHours())}:${p2(ahora.getMinutes())}`;
-        patchTable("Pedidos", (rows) => (rows.some((r) => r.id === obj.id) ? rows : [...rows, { ...obj, fecha, descontado: "sí" }]));
-      }
-    } catch {
-      onToast("Tardó demasiado: verificá si se guardó");
-      tardo.current = true;
-    } finally {
-      setSaving(false);
-    }
-    recargar(loadPedidos);
+    if (!orderConfig) return;
+    // Aparece al instante en el historial; la recarga trae la fila real.
+    patchTable("Pedidos", (rows) => (rows.some((r) => r.id === obj.id) ? rows : [...rows, { ...obj, fecha: ahoraTexto(), descontado: "sí" }]));
+    setOrderFor(null);
+    enSegundoPlano(() => addRow(orderConfig.tab, obj), "Pedido creado ✓ (stock descontado)", loadPedidos);
   };
 
   // Cobrado: manda la columna Cobrado ("no" = sin cobrar aunque el estado diga
@@ -301,21 +321,11 @@ export function AdminRecords({
 
   const handleEditOrder = async (obj: Row) => {
     if (!editOrder) return;
-    setSaving(true);
-    try {
-      const r = await updateRow("Pedidos", editOrder.id, obj);
-      onToast(r === false ? "No se pudo guardar" + detalleError() : "Pedido actualizado ✓");
-      if (r !== false) {
-        setEditOrder(null);
-        setDetailRow(null);
-      }
-    } catch {
-      onToast("Tardó demasiado: verificá si se guardó");
-      tardo.current = true;
-    } finally {
-      setSaving(false);
-    }
-    recargar(loadPedidos);
+    const id = editOrder.id;
+    aplicarLocal("Pedidos", (rows) => rows.map((r) => (r.id === id ? { ...r, ...obj } : r)));
+    setEditOrder(null);
+    setDetailRow(null);
+    enSegundoPlano(() => updateRow("Pedidos", id, obj), "Pedido actualizado ✓", loadPedidos);
   };
 
   const toggleEstado = async (row: Row) => {
@@ -353,6 +363,7 @@ export function AdminRecords({
     )
       return;
     setPedidos((prev) => prev.filter((x) => x.id !== p.id));
+    aplicarLocal("Pedidos", (rows) => rows.filter((x) => x.id !== p.id));
     try {
       const { ok, noRepuesto } = await deleteRowDetalle("Pedidos", p.id);
       onToast(
@@ -369,32 +380,6 @@ export function AdminRecords({
       tardo.current = true;
     }
     recargar(loadPedidos);
-  };
-
-  // Compra pendiente: se suma al stock recién cuando el dueño revisó que esté bien.
-  const sumarCompra = async (row: Row) => {
-    let unidades = 0;
-    try { unidades = (JSON.parse(row.items || "[]") as { q?: number }[]).reduce((a, i) => a + (Number(i.q) || 0), 0); } catch { /* sin datos */ }
-    if (
-      !(await confirm({
-        title: "¿Sumar esta compra al stock?",
-        message: `Se suman ${unidades} unidades al stock de la tienda. Hacelo cuando ya revisaste que esté todo bien.`,
-        confirmLabel: "Sumar al stock",
-      }))
-    )
-      return;
-    try {
-      const ok = await sumarCompraAlStock(row.id);
-      onToast(ok ? "Stock sumado ✓" : "No se pudo sumar" + detalleError());
-      if (ok) {
-        patchTable("Compras", (rows) => rows.map((r) => (r.id === row.id ? { ...r, sumado: "sí" } : r)));
-        setDetailRow((d) => (d && d.id === row.id ? { ...d, sumado: "sí" } : d));
-      }
-    } catch {
-      onToast("Tardó demasiado: verificá si se sumó");
-      tardo.current = true;
-    }
-    recargar();
   };
 
   const eliminar = async (row: Row) => {
@@ -415,7 +400,7 @@ export function AdminRecords({
       }))
     )
       return;
-    setRows((prev) => prev.filter((r) => r.id !== row.id));
+    aplicarLocal(config.tab, (rows) => rows.filter((r) => r.id !== row.id));
     try {
       const { ok, noRepuesto } = await deleteRowDetalle(config.tab, row.id);
       // Antes no se miraba la respuesta: si fallaba igual decía "eliminado ✓".
@@ -789,9 +774,6 @@ export function AdminRecords({
           onClose={() => setEditOrder(null)}
           onSave={handleEditOrder}
         />
-      )}
-      {detailRow && config.tab === "Compras" && (
-        <CompraDetail row={detailRow} onClose={() => setDetailRow(null)} onEdit={() => { setEditRow(detailRow); setDetailRow(null); }} onSumar={() => sumarCompra(detailRow)} />
       )}
       {detailRow && !editOrder && config.tab !== "Compras" && (
         <DetailSheet row={detailRow} onClose={() => setDetailRow(null)} onEdit={() => setEditOrder(detailRow)} />

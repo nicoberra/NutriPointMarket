@@ -8,6 +8,7 @@ import { EmptyState, ErrorState } from "@/components/Estados";
 import { ValorMercaderia } from "./ValorMercaderia";
 import { CajaPanel } from "./CajaPanel";
 import { cuentaComoVenta } from "@/lib/caja";
+import { resumenCompra } from "./Compras";
 
 /**
  * CRM · Facturación. Lee la pestaña Pedidos y arma el resumen de ventas por
@@ -40,7 +41,9 @@ function dm(d: Date): string {
 }
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 
-export function AdminBilling({ onPedido }: { onPedido?: (id: string) => void } = {}) {
+export function AdminBilling({ onPedido, onCompra }: { onPedido?: (id: string) => void; onCompra?: (id: string) => void } = {}) {
+  // Compras tal cual están en la planilla, para listarlas y abrir cada una.
+  const [comprasFilas, setComprasFilas] = useState<Record<string, string>[]>([]);
   const [sales, setSales] = useState<Sale[]>([]);
   // Compras de mercadería (pestaña "Compras"): lo gastado, para ver el resultado real.
   const [compras, setCompras] = useState<{ amount: number; date: Date }[]>([]);
@@ -77,12 +80,18 @@ export function AdminBilling({ onPedido }: { onPedido?: (id: string) => void } =
   }, [intento]);
 
   useEffect(() => {
-    const calc = (rows: Record<string, unknown>[]) =>
+    const calc = (rows: Record<string, unknown>[]) => {
+      setComprasFilas(
+        [...rows]
+          .map((r) => r as Record<string, string>)
+          .sort((a, b) => (parseDate(b.fecha)?.getTime() ?? 0) - (parseDate(a.fecha)?.getTime() ?? 0)),
+      );
       setCompras(
         rows
           .map((r) => ({ amount: parseAmount(r.total), date: parseDate(r.fecha) }))
           .filter((c): c is { amount: number; date: Date } => c.amount > 0 && !!c.date),
       );
+    };
     const cached = peekTable<Record<string, unknown>>("Compras");
     if (cached) calc(cached);
     const unsub = subscribeTable("Compras", calc);
@@ -222,6 +231,36 @@ export function AdminBilling({ onPedido }: { onPedido?: (id: string) => void } =
             <ResultCard label="Este mes" rev={stats.month.rev} gasto={gastos.mes} />
             <ResultCard label="Este año" rev={stats.year.rev} gasto={gastos.anio} />
           </div>
+          {comprasFilas.length > 0 && (
+            <ul className="mt-3 divide-y divide-line overflow-hidden rounded-xl border border-line bg-white">
+              {comprasFilas.map((r, i) => {
+                const m = String(r.fecha || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+                const total = Math.round(Number(r.total) || 0);
+                return (
+                  <li key={String(r.id ?? i)}>
+                    <button
+                      type="button"
+                      onClick={() => r.id && onCompra?.(String(r.id))}
+                      disabled={!r.id || !onCompra}
+                      aria-label={`Editar la compra de ${r.proveedor || "mercadería"}${m ? ` del ${m[3]}/${m[2]}/${m[1]}` : ""}`}
+                      className="flex w-full items-start justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-page-soft active:bg-accent-soft disabled:cursor-default disabled:hover:bg-transparent motion-reduce:transition-none"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-ink">
+                          {[r.proveedor || "Compra", m ? `${m[3]}/${m[2]}/${m[1]}` : ""].filter(Boolean).join(" · ")}
+                        </p>
+                        <p className="mt-0.5 truncate text-xs text-muted">{resumenCompra(r)}</p>
+                      </div>
+                      <span className="flex shrink-0 items-center gap-2">
+                        {total > 0 && <span className="text-sm font-bold text-sale">− {formatPrice(total)}</span>}
+                        {onCompra && r.id ? <span aria-hidden className="text-muted">›</span> : null}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </section>
       )}
 

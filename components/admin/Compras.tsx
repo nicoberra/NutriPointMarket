@@ -160,86 +160,6 @@ function Hoja({ titulo, onClose, acciones, children, as = "div", onSubmit }: {
   );
 }
 
-/* ------------------------------ Detalle ---------------------------------- */
-
-export function CompraDetail({ row, onClose, onEdit, onSumar }: { row: Row; onClose: () => void; onEdit: () => void; onSumar?: () => void }) {
-  const items = itemsDeCompra(row.detalle);
-  const unidades = items.reduce((a, i) => a + i.cantidad, 0);
-  const calculado = items.reduce((a, i) => a + i.cantidad * i.precio, 0);
-  const total = num(row.total) || calculado;
-  return (
-    <Hoja
-      titulo="Compra de mercadería"
-      onClose={onClose}
-      acciones={
-        <button onClick={onEdit} className="inline-flex items-center gap-1 rounded-full border border-primary/30 px-3 py-1 text-xs font-bold text-primary hover:bg-accent-soft">
-          ✎ Editar
-        </button>
-      }
-    >
-      <div className="space-y-3 text-sm">
-        <div className="grid grid-cols-2 gap-3 rounded-xl border border-line bg-white p-3">
-          <div><p className="text-[11px] font-bold uppercase tracking-wide text-muted">Fecha</p><p className="font-semibold text-ink">{fechaCorta(row.fecha) || "—"}</p></div>
-          <div><p className="text-[11px] font-bold uppercase tracking-wide text-muted">Proveedor</p><p className="font-semibold text-ink">{row.proveedor || "—"}</p></div>
-          {row.pago && <div><p className="text-[11px] font-bold uppercase tracking-wide text-muted">Forma de pago</p><p className="font-semibold text-ink">{row.pago}</p></div>}
-          <div><p className="text-[11px] font-bold uppercase tracking-wide text-muted">Unidades</p><p className="font-semibold text-ink">{unidades}</p></div>
-          {row.sumado === "sí" && (
-            <p className="col-span-2 rounded-lg bg-green-50 px-3 py-2 text-xs font-semibold text-green-700">✓ Estas unidades se sumaron al stock de la tienda</p>
-          )}
-          {row.sumado === "no" && (
-            <div className="col-span-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
-              <p className="text-xs font-semibold text-amber-900">⏳ Pendiente: estas unidades todavía no se sumaron al stock.</p>
-              <p className="mt-0.5 text-[11px] text-amber-800">Revisá que esté todo bien (cantidades y productos) y después sumala.</p>
-              {onSumar && (
-                <button type="button" onClick={onSumar} className="btn btn-primary btn-md mt-2.5 w-full">
-                  Sumar al stock
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="overflow-hidden rounded-xl border border-line bg-white">
-          <div className="grid grid-cols-[1fr_auto_auto] gap-x-3 border-b border-line bg-page-soft px-3 py-2 text-[11px] font-bold uppercase tracking-wide text-muted">
-            <span>Marca y producto</span><span className="text-right">Unid.</span><span className="w-24 text-right">Subtotal</span>
-          </div>
-          <ul>
-            {items.map((i, k) => (
-              <li key={k} className="grid grid-cols-[1fr_auto_auto] items-center gap-x-3 border-b border-line px-3 py-2.5 last:border-b-0">
-                <div className="min-w-0">
-                  {i.marca && <p className="text-[11px] font-bold uppercase tracking-wide text-primary">{i.marca}</p>}
-                  <p className="font-medium leading-snug text-ink">{i.producto}</p>
-                  {i.precio > 0 && (
-                    <p className="text-xs text-muted">
-                      {pesos(i.precio)} {unidadesPorCaja(i.producto) ? "la caja" : "c/u"}
-                    </p>
-                  )}
-                  <PrecioPorCaja producto={i.producto} precio={i.precio} />
-                </div>
-                <span className="text-right font-semibold text-ink">{i.cantidad || "—"}</span>
-                <span className="w-24 text-right font-semibold text-ink">{i.precio ? pesos(i.cantidad * i.precio) : "—"}</span>
-              </li>
-            ))}
-          </ul>
-          <div className="flex items-center justify-between border-t-2 border-primary/20 bg-accent-soft px-3 py-3">
-            <span className="font-bold text-ink">Total</span>
-            <span className="font-display text-lg font-black text-primary">{pesos(total)}</span>
-          </div>
-        </div>
-
-        {archivosDeCompra(row).length > 0 && <Adjuntos archivos={archivosDeCompra(row)} />}
-
-        {row.notas && (
-          <div className="rounded-xl border border-line bg-white p-3">
-            <p className="mb-1 text-[11px] font-bold uppercase tracking-wide text-muted">Notas</p>
-            <p className="text-muted">{row.notas}</p>
-          </div>
-        )}
-      </div>
-    </Hoja>
-  );
-}
-
 /* ------------------------------ Formulario -------------------------------- */
 
 type ItemForm = { cantidad: string; marca: string; producto: string; precio: string; cat?: string; ia?: boolean };
@@ -585,7 +505,7 @@ export function CompraSheet({ initial, saving, onClose, onSave }: {
               <span className="block text-xs text-muted">
                 {sumarAhora
                   ? "Las unidades se suman al stock de la tienda apenas guardes."
-                  : "Queda pendiente: revisala tranquilo y después la sumás desde el detalle con «Sumar al stock»."}
+                  : "Queda pendiente: revisala tranquilo y, cuando esté bien, la abrís de nuevo y marcás esta casilla."}
               </span>
             </span>
           </label>
