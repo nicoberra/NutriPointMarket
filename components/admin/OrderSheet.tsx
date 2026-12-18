@@ -256,6 +256,7 @@ export function OrderSheet({
   const [nuevoId] = useState(() => "id" + Date.now() + String(Math.floor(Math.random() * 1000)).padStart(3, "0"));
   // Evita un segundo envío mientras el primero está en curso (doble toque).
   const enviando = useRef(false);
+  const [errorGuardar, setErrorGuardar] = useState("");
   useEffect(() => {
     if (!saving) enviando.current = false;
   }, [saving]);
@@ -264,6 +265,17 @@ export function OrderSheet({
     e.preventDefault();
     if (!cliente.trim() || incompleto || saving || enviando.current) return;
     enviando.current = true;
+    setErrorGuardar("");
+    // Si algo falla al armar el pedido, se avisa y el botón vuelve a andar
+    // (antes quedaba trabado sin decir nada).
+    try {
+      armarYGuardar();
+    } catch (err) {
+      enviando.current = false;
+      setErrorGuardar("No se pudo guardar: " + (err instanceof Error ? err.message : String(err)) + ". Avisale a Claude.");
+    }
+  };
+  const armarYGuardar = () => {
     const items = lines
       .map((l) => {
         const p = byId.get(l.pid);
@@ -613,6 +625,11 @@ export function OrderSheet({
           )}
         </div>
 
+        {errorGuardar && (
+          <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-700">
+            {errorGuardar}
+          </p>
+        )}
         <div className="mt-5 flex gap-2">
           <button type="button" onClick={onClose} className="btn btn-outline btn-md flex-1">
             Cancelar

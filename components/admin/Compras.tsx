@@ -291,9 +291,19 @@ export function CompraSheet({ initial, saving, onClose, onSave }: {
     setEscribir(false);
   };
 
+  const [errorGuardar, setErrorGuardar] = useState("");
+  // Si algo falla al armar la compra, se avisa en vez de quedar el botón mudo.
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (saving || leyendo || !proveedor.trim()) return;
+    setErrorGuardar("");
+    try {
+      armarYGuardar();
+    } catch (err) {
+      setErrorGuardar("No se pudo guardar: " + (err instanceof Error ? err.message : String(err)) + ". Avisale a Claude.");
+    }
+  };
+  const armarYGuardar = () => {
     const conProd = items.filter((i) => i.producto.trim());
     const lista: ItemCompra[] = conProd.map((i) => ({ cantidad: Number(i.cantidad) || 0, marca: i.marca, producto: i.producto, precio: num(i.precio) }));
     const stock = conProd
@@ -512,6 +522,9 @@ export function CompraSheet({ initial, saving, onClose, onSave }: {
         )}
 
         <div className="sticky -bottom-5 -mx-5 border-t border-line bg-page/95 px-5 pb-5 pt-3 backdrop-blur">
+          {errorGuardar && (
+            <p role="alert" className="mb-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-700">{errorGuardar}</p>
+          )}
           <div className="mb-3 flex items-center justify-between rounded-xl bg-accent-soft px-4 py-2.5">
             <span className="text-sm font-semibold text-ink">{unidades} {unidades === 1 ? "unidad" : "unidades"} · Total</span>
             <span className="font-display text-xl font-black text-primary">{pesos(total)}</span>

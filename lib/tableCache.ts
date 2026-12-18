@@ -26,7 +26,7 @@ export function peekTable<T = Row>(tab: string): T[] | null {
   try {
     const raw = localStorage.getItem(KEY + tab);
     if (raw) {
-      const data = JSON.parse(raw) as Row[];
+      const data = comoTexto(JSON.parse(raw) as Row[]);
       mem.set(tab, data);
       return data as unknown as T[];
     }
@@ -36,7 +36,20 @@ export function peekTable<T = Row>(tab: string): T[] | null {
   return null;
 }
 
-function store(tab: string, data: Row[]) {
+// La planilla devuelve algunos campos como número o vacío (teléfono 1144490982,
+// monto 30000) y el CRM los trata como texto: un .trim() sobre un número
+// rompía «Guardar cambios» sin avisar. Todo valor queda como texto.
+function comoTexto(rows: Row[]): Row[] {
+  if (!Array.isArray(rows)) return [];
+  return rows.map((r) => {
+    const o: Row = {};
+    for (const [k, v] of Object.entries(r ?? {})) o[k] = v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
+    return o;
+  });
+}
+
+function store(tab: string, crudo: Row[]) {
+  const data = comoTexto(crudo);
   mem.set(tab, data);
   try {
     localStorage.setItem(KEY + tab, JSON.stringify(data));
@@ -54,7 +67,7 @@ export function fetchTable<T = Row>(tab: string): Promise<T[]> {
     .then((data) => {
       bajadoEn.set(tab, Date.now());
       store(tab, data);
-      return data;
+      return mem.get(tab) ?? [];
     })
     .finally(() => inflight.delete(tab));
   inflight.set(tab, p);
