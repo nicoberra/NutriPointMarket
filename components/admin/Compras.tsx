@@ -187,9 +187,9 @@ export function CompraSheet({ initial, saving, onClose, onSave }: {
   const p2 = (n: number) => String(n).padStart(2, "0");
   const [fecha, setFecha] = useState(String(initial?.fecha ?? "").slice(0, 10) || `${hoy.getFullYear()}-${p2(hoy.getMonth() + 1)}-${p2(hoy.getDate())}`);
   const [fechaTocada, setFechaTocada] = useState(!!initial?.fecha);
-  const [proveedor, setProveedor] = useState(initial?.proveedor ?? "");
-  const [pago, setPago] = useState(initial?.pago ?? "");
-  const [notas, setNotas] = useState(initial?.notas ?? "");
+  const [proveedor, setProveedor] = useState(String(initial?.proveedor ?? ""));
+  const [pago, setPago] = useState(String(initial?.pago ?? ""));
+  const [notas, setNotas] = useState(String(initial?.notas ?? ""));
   const [archivos, setArchivos] = useState<ArchivoCompra[]>(() => archivosDeCompra(initial));
   const [lecturas, setLecturas] = useState<Lectura[]>([]);
   const [escribir, setEscribir] = useState(false);

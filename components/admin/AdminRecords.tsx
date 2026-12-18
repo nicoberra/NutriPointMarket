@@ -756,19 +756,19 @@ export function AdminRecords({
       {editOrder && (
         <OrderSheet
           initial={{
-            id: editOrder.id,
-            cliente: editOrder.cliente ?? "",
-            telefono: editOrder.telefono ?? "",
-            pago: editOrder.pago ?? "",
-            items: editOrder.items ?? "",
-            envio: editOrder.envio ?? "",
-            montoEnvio: editOrder.montoEnvio ?? "",
-            notas: editOrder.notas ?? "",
-            cobrado: editOrder.cobrado ?? "",
-            estado: editOrder.estado ?? "",
-            monto: editOrder.monto ?? "",
-            costo: editOrder.costo ?? "",
-            descontado: editOrder.descontado ?? "",
+            id: String(editOrder.id ?? ""),
+            cliente: String(editOrder.cliente ?? ""),
+            telefono: String(editOrder.telefono ?? ""),
+            pago: String(editOrder.pago ?? ""),
+            items: String(editOrder.items ?? ""),
+            envio: String(editOrder.envio ?? ""),
+            montoEnvio: String(editOrder.montoEnvio ?? ""),
+            notas: String(editOrder.notas ?? ""),
+            cobrado: String(editOrder.cobrado ?? ""),
+            estado: String(editOrder.estado ?? ""),
+            monto: String(editOrder.monto ?? ""),
+            costo: String(editOrder.costo ?? ""),
+            descontado: String(editOrder.descontado ?? ""),
           }}
           saving={saving}
           onClose={() => setEditOrder(null)}

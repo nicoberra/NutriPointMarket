@@ -56,8 +56,10 @@ export function OrderSheet({
   const { categories } = useCategories();
   const [picker, setPicker] = useState(false);
   const dollar = useDollar();
-  const [cliente, setCliente] = useState(initial?.cliente ?? "");
-  const [telefono, setTelefono] = useState(initial?.telefono ?? "");
+  // La planilla devuelve números (teléfono 1144490982) y .trim() fallaba al
+  // guardar: el botón no hacía nada (pedido de Maryan, 18/12).
+  const [cliente, setCliente] = useState(String(initial?.cliente ?? ""));
+  const [telefono, setTelefono] = useState(String(initial?.telefono ?? ""));
   const editing = !!initial?.id;
   const [pago, setPago] = useState<Pago>(() =>
     initial?.pago === "Efectivo" || initial?.pago === "Mercado Pago" ? initial.pago : "Transferencia",
@@ -93,8 +95,8 @@ export function OrderSheet({
   );
   const [lines, setLines] = useState<Line[]>(lineasIniciales);
   const [montoEnvio, setMontoEnvio] = useState<string>(initial?.montoEnvio && Number(initial.montoEnvio) > 0 ? String(initial.montoEnvio) : "");
-  const [envio, setEnvio] = useState(initial?.envio ?? "");
-  const [notas, setNotas] = useState(initial?.notas ?? "");
+  const [envio, setEnvio] = useState(String(initial?.envio ?? ""));
+  const [notas, setNotas] = useState(String(initial?.notas ?? ""));
   // Al editar arranca como está el pedido (antes un pedido sin cobrar quedaba
   // marcado "cobrado" con solo abrirlo y guardarlo). Si no se toca, no se manda.
   const [cobrado, setCobrado] = useState(() =>
