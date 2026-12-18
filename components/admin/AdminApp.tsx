@@ -146,6 +146,7 @@ export function AdminApp() {
   const [productoBuscado, setProductoBuscado] = useState("");
   // Pedido que se abre para editar al tocarlo en Facturación (Plata actual).
   const [pedidoAbrir, setPedidoAbrir] = useState("");
+  const [compraAbrir, setCompraAbrir] = useState("");
   const ir = (s: Section) => {
     setProductoBuscado("");
     setSection(s);
@@ -402,6 +403,10 @@ export function AdminApp() {
                 setPedidoAbrir(id);
                 setSection("pedidos");
               }}
+              onCompra={(id) => {
+                setCompraAbrir(id);
+                setSection("compras");
+              }}
             />
           )}
           {section === "productos" && <AdminProducts onToast={setToast} busquedaInicial={productoBuscado} />}
@@ -419,7 +424,7 @@ export function AdminApp() {
           {section === "compras" && (
             <div className="space-y-4">
               <ValorMercaderia />
-              <AdminRecords config={COMPRAS_CFG} onToast={setToast} />
+              <AdminRecords config={COMPRAS_CFG} onToast={setToast} abrirId={compraAbrir} onAbierto={() => setCompraAbrir("")} />
             </div>
           )}
           {section === "redes" && <RedesPanel onToast={setToast} />}
