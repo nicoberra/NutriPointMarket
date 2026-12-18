@@ -164,6 +164,23 @@ export function AdminApp() {
     }
   }, []);
   const [toast, setToast] = useState<string | null>(null);
+  // Ninguna falla queda muda: cualquier error inesperado del CRM (un botón que
+  // no responde, un dato raro de la planilla) se muestra en pantalla.
+  useEffect(() => {
+    const avisar = (m: unknown) => {
+      const t = m instanceof Error ? m.message : String(m ?? "");
+      if (!t || /ResizeObserver|Script error|Load failed|Failed to fetch|NetworkError/i.test(t)) return;
+      setToast("Algo falló: " + t.slice(0, 120) + ". Probá de nuevo o avisale a Claude.");
+    };
+    const onError = (e: ErrorEvent) => avisar(e.error ?? e.message);
+    const onRejection = (e: PromiseRejectionEvent) => avisar(e.reason);
+    window.addEventListener("error", onError);
+    window.addEventListener("unhandledrejection", onRejection);
+    return () => {
+      window.removeEventListener("error", onError);
+      window.removeEventListener("unhandledrejection", onRejection);
+    };
+  }, []);
 
   useEffect(() => {
     try {
