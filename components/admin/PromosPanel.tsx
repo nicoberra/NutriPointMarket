@@ -261,12 +261,13 @@ export function PromosPanel({ onToast }: { onToast: (msg: string) => void }) {
                   placeholder={form.tipo === "porcentaje" ? "10" : "5.000"}
                   aria-label={form.tipo === "porcentaje" ? "Porcentaje de descuento" : "Monto de descuento"}
                   wrapClassName="flex-1"
+                  className={`input h-11 w-full ${form.tipo === "monto" ? "pl-7" : ""}`}
                 />
               </div>
             </div>
             <label className="block">
               <span className="mb-1 block text-xs font-semibold text-ink">Compra mínima en productos (opcional)</span>
-              <MoneyInput value={form.minimo} onChange={(v) => set("minimo", v)} placeholder="Sin mínimo" aria-label="Compra mínima" />
+              <MoneyInput value={form.minimo} onChange={(v) => set("minimo", v)} placeholder="Sin mínimo" aria-label="Compra mínima" className="input h-11 w-full pl-7" />
             </label>
             <label className="block">
               <span className="mb-1 block text-xs font-semibold text-ink">Vence (opcional)</span>
@@ -331,7 +332,7 @@ export function PromosPanel({ onToast }: { onToast: (msg: string) => void }) {
               const reglas = [
                 p.minimo ? `desde ${formatPrice(p.minimo)}` : "",
                 p.vence ? `vence ${fechaCorta(p.vence)}` : "sin vencimiento",
-                p.maxUsos ? `máx. ${p.maxUsos} usos` : "",
+                p.maxUsos ? `máx. ${p.maxUsos} ${p.maxUsos === 1 ? "uso" : "usos"}` : "",
                 p.unaPorCliente ? "uno por cliente" : "",
               ].filter(Boolean);
               return (
