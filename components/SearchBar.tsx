@@ -7,6 +7,7 @@ import { useProducts } from "@/context/ProductsContext";
 import { brandName } from "@/data/brands";
 import { categoryMap } from "@/data/categories";
 import { SearchIcon } from "./Icons";
+import { sePuedeVender } from "@/lib/stock";
 
 export function SearchBar({
   onNavigate,
@@ -26,6 +27,7 @@ export function SearchBar({
     if (q.length < 2) return [];
     return products
       .filter((p) => {
+        if (!sePuedeVender(p)) return false;
         const hay = [
           p.name,
           brandName(p.brand),

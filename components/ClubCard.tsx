@@ -48,42 +48,43 @@ export function ClubCard({ estado, variant = "card" }: { estado: ClubEstado; var
       }`;
 
   if (variant === "compact") {
+    // Arriba el título y el texto; abajo los sellos a todo el ancho.
     return (
       <div
-        className="flex items-center gap-3 rounded-xl border border-primary/15 bg-primary/5 px-3 py-2.5"
+        className="rounded-xl border border-primary/15 bg-primary/5 px-3.5 py-3"
         role="status"
         aria-label={`Club Suple: ${titulo}`}
       >
-        <ul className="flex shrink-0 items-center gap-1" aria-hidden>
-          {casillas.map((i) => {
-            const esRegalo = i === meta - 1;
-            const lleno = !esRegalo && i < sellos;
-            return (
-              <li
-                key={i}
-                className={`grid h-5 w-5 place-items-center rounded-full border ${
-                  esRegalo
-                    ? premioDisponible
-                      ? "border-accent bg-accent text-primary"
-                      : "border-primary/30 text-primary/50"
-                    : lleno
-                      ? "border-primary bg-primary text-accent"
-                      : "border-primary/25 bg-white"
-                }`}
-              >
-                {esRegalo ? <GiftIcon className="h-3 w-3" /> : lleno ? <CheckIcon className="h-3 w-3" /> : null}
-              </li>
-            );
-          })}
-        </ul>
-        <p className="min-w-0 text-xs leading-snug text-ink">
-          <span className="font-bold text-primary">Club Suple · </span>
+        <p className="text-sm font-bold text-primary">Club Suple</p>
+        <p className="mt-0.5 text-xs leading-snug text-ink">
           {premioDisponible
             ? `¡Premio listo! ${formatPrice(premio)} de descuento en este pedido.`
             : sellos === 0
               ? `Con esta compra sumás tu primer sello. En la ${ordinal(meta)} tenés ${formatPrice(premio)} de descuento.`
               : `Llevás ${sellos} de ${meta - 1} sellos: con esta compra sumás el ${sellos + 1}º.`}
         </p>
+        <ul className="mt-2.5 flex items-center justify-between gap-1" aria-hidden>
+          {casillas.map((i) => {
+            const esRegalo = i === meta - 1;
+            const lleno = !esRegalo && i < sellos;
+            return (
+              <li
+                key={i}
+                className={`grid h-7 w-7 place-items-center rounded-full border ${
+                  esRegalo
+                    ? premioDisponible
+                      ? "border-accent bg-accent text-primary"
+                      : "border-primary/30 bg-white text-primary/60"
+                    : lleno
+                      ? "border-primary bg-primary text-accent"
+                      : "border-primary/25 bg-white"
+                }`}
+              >
+                {esRegalo ? <GiftIcon className="h-4 w-4" /> : lleno ? <CheckIcon className="h-4 w-4" /> : null}
+              </li>
+            );
+          })}
+        </ul>
       </div>
     );
   }

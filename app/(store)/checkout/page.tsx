@@ -832,10 +832,6 @@ export default function CheckoutPage() {
                       ? "Pago seguro"
                       : "Confirmar pedido"}
                 </button>
-                {/* Por si tocó "Comprar" sin querer: vuelve a la tienda sin perder el carrito */}
-                <Link href="/productos" className="btn btn-outline btn-lg w-full sm:w-auto">
-                  Seguir navegando
-                </Link>
               </div>
               <ul className="mt-4 space-y-2 rounded-lg bg-page-soft p-3 text-xs text-muted">
                 <li className="flex items-start gap-2">

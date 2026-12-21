@@ -6,6 +6,7 @@ import { PageBanner } from "@/components/PageBanner";
 import { ArrowRightIcon, StoreIcon } from "@/components/Icons";
 import { SeoFooter } from "@/components/SeoFooter";
 import { BrandsSkeleton, EmptyState } from "@/components/Estados";
+import { sePuedeVender } from "@/lib/stock";
 
 export default function MarcasPage() {
   const { brands, products, loading } = useProducts();
@@ -32,7 +33,7 @@ export default function MarcasPage() {
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
             {brands.map((b) => {
               const count = products.filter(
-                (p) => p.brand.toLowerCase() === b.slug,
+                (p) => p.brand.toLowerCase() === b.slug && sePuedeVender(p),
               ).length;
               const label = b.name.split(" ")[0].toUpperCase().slice(0, 8);
               return (

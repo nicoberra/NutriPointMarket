@@ -14,6 +14,7 @@ import { ProductCard } from "./ProductCard";
 import { ProductSkeleton } from "./ProductSkeleton";
 import { FilterIcon, CloseIcon, SearchIcon, PercentIcon } from "./Icons";
 import { EmptyState } from "@/components/Estados";
+import { sePuedeVender } from "@/lib/stock";
 
 type SortKey = "destacados" | "mas-vendidos" | "novedades" | "precio-asc" | "precio-desc";
 
@@ -114,6 +115,7 @@ export function Catalog({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     let list = ALL.filter((p) => {
+      if (!sePuedeVender(p)) return false; // sin stock no se muestra
       if (onlyOffers && p.discount <= 0) return false;
       if (selectedCats.length && !categoriasDe(p).some((c) => selectedCats.includes(c))) return false;
       if (selectedBrands.length && !selectedBrands.includes(p.brand.toLowerCase()))
