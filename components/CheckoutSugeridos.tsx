@@ -84,7 +84,7 @@ function Sugerido({ p, sumar }: { p: Product; sumar: (flavor?: string) => void }
   return (
     <li className="flex items-center gap-3 rounded-lg border border-line p-2">
       {foto && (
-        <SmartImg src={foto} alt="" width={48} height={48} className="h-12 w-12 shrink-0 rounded-md bg-page-soft object-contain" />
+        <SmartImg src={foto} alt="" width={48} height={48} sizes="48px" loading="lazy" decoding="async" className="h-12 w-12 shrink-0 rounded-md bg-page-soft object-contain" />
       )}
       <div className="min-w-0 flex-1">
         <p className="line-clamp-2 text-xs font-semibold leading-snug text-ink">{p.name}</p>

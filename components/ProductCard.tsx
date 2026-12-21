@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { Product } from "@/lib/types";
 import { brandName } from "@/data/brands";
@@ -20,6 +21,7 @@ import { SmartImg } from "@/components/SmartImg";
 
 export function ProductCard({ product, priority = false }: { product: Product; priority?: boolean }) {
   const { addItem } = useCart();
+  const router = useRouter();
   const { products: allProducts, live } = useProducts();
   const imgRef = useRef<HTMLImageElement>(null);
   const hasFlavors = product.flavors.length > 0;
@@ -194,9 +196,8 @@ export function ProductCard({ product, priority = false }: { product: Product; p
           ))}
         </div>
 
-        {/* CTA único al pie de la tarjeta (antes «Comprar» + «Agregar»: dos
-            botones iguales confundían). Agrega y abre el carrito, que tiene
-            «Finalizar compra». Agotado: aviso por WhatsApp. */}
+        {/* Al pie: «Comprar» lleva directo a pagar y el carrito chico solo lo
+            agrega (se ven distintos para no confundirlos). Agotado: aviso por WhatsApp. */}
         <div className="mt-auto pt-3">
           {agotado ? (
             <a
@@ -209,16 +210,31 @@ export function ProductCard({ product, priority = false }: { product: Product; p
               Sin stock · Avisame
             </a>
           ) : (
-            <button
-              type="button"
-              onClick={() => {
-                flyToCart(imgRef.current); // solo visual; addItem es el de siempre
-                addItem(product, cartOpts());
-              }}
-              className="btn btn-primary btn-md w-full whitespace-nowrap"
-            >
-              <CartIcon className="h-4.5 w-4.5" /> Agregar
-            </button>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  // Si ya estaba en el carrito no lo suma de nuevo: va a pagar con lo que había.
+                  addItem(product, { ...cartOpts(false), keep: true });
+                  router.push("/checkout/");
+                }}
+                className="btn btn-secondary btn-md min-w-0 flex-1 whitespace-nowrap"
+              >
+                Comprar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  flyToCart(imgRef.current); // solo visual; addItem es el de siempre
+                  addItem(product, cartOpts());
+                }}
+                aria-label={`Agregar ${product.name} al carrito`}
+                title="Agregar al carrito"
+                className="btn btn-primary btn-md shrink-0 px-3"
+              >
+                <CartIcon className="h-5 w-5" />
+              </button>
+            </div>
           )}
         </div>
       </div>

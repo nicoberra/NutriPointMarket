@@ -10,6 +10,7 @@ import { MASCOTA, transferPrice } from "@/lib/config";
 import { ENVIO_GRATIS_DESDE } from "@/lib/envios";
 import { ProductVisual } from "./ProductVisual";
 import { CheckoutSugeridos } from "./CheckoutSugeridos";
+import { SmartImg } from "./SmartImg";
 import { QuantitySelector } from "./QuantitySelector";
 import { itemMax } from "@/lib/stock";
 import { clubEstado, type ClubEstado } from "@/lib/api";
@@ -133,13 +134,12 @@ export function CartDrawer() {
                           item.product.variantImages?.[item.flavor ?? ""]?.[0] ??
                           item.product.image;
                         return img ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
+                          <SmartImg
                             src={img}
                             alt={item.product.name}
-                            loading="lazy"
+                            sizes="80px"
                             decoding="async"
-                            className="h-20 w-20 rounded-md object-cover"
+                            className="h-20 w-20 rounded-md bg-page-soft object-cover"
                           />
                         ) : (
                           <ProductVisual

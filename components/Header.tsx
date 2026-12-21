@@ -98,35 +98,7 @@ export function Header() {
               )}
             </Link>
 
-            {/* Carrito */}
-            <button
-              type="button"
-              onClick={openCart}
-              aria-label="Abrir carrito"
-              data-cart-target
-              className="relative grid h-10 w-10 place-items-center rounded-lg transition-colors hover:bg-white/10"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={MASCOTA.carrito}
-                alt="Carrito"
-                width={36}
-                height={36}
-                className="h-8 w-8 object-contain"
-              />
-              {count > 0 && (
-                <span
-                  onAnimationEnd={() => setBump(false)}
-                  className={`absolute -right-0.5 -top-0.5 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-accent px-1 text-[10px] font-bold text-primary ${
-                    bump ? "animate-badge-pop" : ""
-                  }`}
-                >
-                  {count}
-                </span>
-              )}
-            </button>
-
-            {/* Instagram (a la derecha del carrito; en celu va en el menú) */}
+            {/* Instagram (en celu va en el menú) */}
             <a
               href={SITE.instagram}
               target="_blank"
@@ -137,6 +109,34 @@ export function Header() {
             >
               <InstagramIcon className="h-5 w-5" />
             </a>
+            {/* Carrito: último a la derecha, grande y con su nombre para que se entienda. */}
+            <button
+              type="button"
+              onClick={openCart}
+              aria-label="Abrir carrito"
+              data-cart-target
+              className="relative flex h-12 items-center gap-2 rounded-xl bg-white/10 pl-1 pr-1 transition-colors hover:bg-white/20 sm:pr-3"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={MASCOTA.carrito}
+                alt=""
+                width={44}
+                height={44}
+                className="h-10 w-10 object-contain"
+              />
+              <span className="hidden text-sm font-bold text-white sm:inline">Carrito</span>
+              {count > 0 && (
+                <span
+                  onAnimationEnd={() => setBump(false)}
+                  className={`absolute -right-1.5 -top-1.5 grid h-[22px] min-w-[22px] place-items-center rounded-full bg-accent px-1 text-xs font-bold text-primary ${
+                    bump ? "animate-badge-pop" : ""
+                  }`}
+                >
+                  {count}
+                </span>
+              )}
+            </button>
           </div>
         </div>
 

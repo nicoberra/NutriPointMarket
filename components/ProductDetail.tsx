@@ -168,7 +168,7 @@ export function ProductDetail({ product: initial }: { product: Product }) {
   // "Comprar ahora": directo al checkout, sin abrir el cajón del carrito.
   const buyNow = () => {
     add(false, true);
-    router.push("/checkout");
+    router.push("/checkout/");
   };
 
   // Combos con stock que incluyen este producto. El ahorro sale de los precios
@@ -256,7 +256,7 @@ export function ProductDetail({ product: initial }: { product: Product }) {
                     activeThumb === i ? "border-accent" : "border-line"
                   }`}
                 >
-                  <SmartImg src={src} alt="" sizes="80px" loading="lazy" decoding="async" className="h-20 w-20 object-cover" />
+                  <SmartImg src={src} alt="" sizes="80px" decoding="async" className="h-20 w-20 bg-page-soft object-cover" />
                 </button>
               ))}
             </div>
@@ -630,15 +630,25 @@ export function ProductDetail({ product: initial }: { product: Product }) {
             <p className="truncate text-xs text-muted">{product.name}</p>
             <p className="font-display text-lg font-black leading-tight text-primary">{formatPrice(shown.price)}</p>
           </div>
-          <button
-            onClick={() => add()}
-            disabled={soldOut}
-            tabIndex={ctaVisible ? -1 : 0}
-            className="btn btn-primary btn-md shrink-0"
-          >
-            <CartIcon className="h-5 w-5" />
-            {soldOut ? "Sin stock" : "Agregar"}
-          </button>
+          {soldOut ? (
+            <button disabled tabIndex={-1} className="btn btn-primary btn-md shrink-0">
+              Sin stock
+            </button>
+          ) : (
+            <>
+              <button
+                onClick={() => add()}
+                tabIndex={ctaVisible ? -1 : 0}
+                aria-label="Agregar al carrito"
+                className="btn btn-primary btn-md shrink-0 px-3"
+              >
+                <CartIcon className="h-5 w-5" />
+              </button>
+              <button onClick={buyNow} tabIndex={ctaVisible ? -1 : 0} className="btn btn-secondary btn-md shrink-0">
+                Comprar
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>

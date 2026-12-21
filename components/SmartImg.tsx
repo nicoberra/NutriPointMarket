@@ -26,12 +26,16 @@ type Props = ImgHTMLAttributes<HTMLImageElement> & {
 };
 
 export const SmartImg = forwardRef<HTMLImageElement, Props>(function SmartImg(
-  { src, sizes, onError, alt = "", ...rest },
+  { src, sizes: sizesProp, onError, alt = "", ...rest },
   ref,
 ) {
   // 0 = webp + original · 1 = original sin webp · 2 = la misma foto desde GitHub
-  // (una foto recién subida existe en el repo antes de que termine el deploy del sitio).
+  // (una foto recién subida existe en el repo antes de que termine el deploy del sitio)
+  // · 3 = último intento: la original de nuevo, sin caché (corte de red pasajero).
   const [nivel, setNivel] = useState(0);
+  // Sin «sizes» el navegador baja la foto de 1600 px aunque se vea chiquita:
+  // si se sabe el ancho, se usa ese.
+  const sizes = sizesProp ?? (rest.width ? `${rest.width}px` : undefined);
   const srcSet = nivel > 0 ? null : webpSrcSet(src);
   // Si la imagen ya falló antes de que React se active (HTML estático), el evento
   // onError se pierde: al montar se revisa si quedó rota y se pasa al siguiente nivel.
@@ -47,13 +51,14 @@ export const SmartImg = forwardRef<HTMLImageElement, Props>(function SmartImg(
   useEffect(() => {
     const el = propio.current;
     if (el && el.complete && el.naturalWidth === 0 && el.getAttribute("src")) {
-      setNivel((n) => (n === 0 ? 1 : n === 1 ? 2 : n));
+      setNivel((n) => (n < 3 ? n + 1 : n));
     }
   }, [nivel, src]);
 
   if (!srcSet) {
     const local = String(src ?? "");
-    const url = nivel >= 2 && local.startsWith("/") ? rawAsset(local) : src;
+    const url =
+      nivel === 2 && local.startsWith("/") ? rawAsset(local) : nivel === 3 && local.startsWith("/") ? `${local}?r=1` : src;
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
@@ -61,7 +66,7 @@ export const SmartImg = forwardRef<HTMLImageElement, Props>(function SmartImg(
         src={url}
         alt={alt}
         onError={(e) => {
-          if (nivel < 2) setNivel(2);
+          if (nivel < 3) setNivel(nivel + 1);
           onError?.(e);
         }}
         {...rest}

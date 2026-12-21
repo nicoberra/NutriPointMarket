@@ -16,7 +16,7 @@
  *     PUSH_CACHE guarda la clave de este dispositivo y NO se borra al actualizar.
  *
  * Subí VERSION en cada cambio del SW. */
-var VERSION = "v5";
+var VERSION = "v6";
 var CACHE = "suplemarket-" + VERSION;
 var PUSH_CACHE = "suplemarket-push";
 
@@ -131,12 +131,16 @@ self.addEventListener("fetch", function (event) {
   if (isImage(url)) {
     event.respondWith(
       caches.match(req).then(function (cached) {
+        // Si la red falla, un reintento antes de rendirse (la foto nunca queda en blanco por un corte de un segundo).
         var net = fetch(req)
+          .catch(function () {
+            return new Promise(function (r) { setTimeout(r, 800); }).then(function () { return fetch(req); });
+          })
           .then(function (res) {
             return putInCache(req, res);
           })
           .catch(function () {
-            return cached;
+            return cached || Response.error();
           });
         return cached || net;
       })

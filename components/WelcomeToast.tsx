@@ -39,17 +39,14 @@ async function systemNotify(m: Msg) {
 }
 
 export function WelcomeToast() {
-  const { user } = useAuth();
+  const { user, ready } = useAuth();
   const [msg, setMsg] = useState<Msg | null>(null);
   const [visible, setVisible] = useState(false);
   const msgRef = useRef<Msg | null>(null);
 
   useEffect(() => {
-    try {
-      if (sessionStorage.getItem(SESSION_KEY)) return;
-    } catch {
-      /* ignore */
-    }
+    // Se espera a saber si hay sesión, así no saluda genérico a quien ya entró.
+    if (!ready) return;
     let name = user?.name ?? "";
     if (!name) {
       try {
@@ -59,8 +56,16 @@ export function WelcomeToast() {
       }
     }
     const fn = firstName(name);
+    // Una vez por visita; si después inicia sesión, se lo saluda por su nombre.
+    let yaMostrado = "";
+    try {
+      yaMostrado = sessionStorage.getItem(SESSION_KEY) ?? "";
+    } catch {
+      /* ignore */
+    }
+    if (yaMostrado && (!fn || yaMostrado === fn)) return;
     const m: Msg = fn
-      ? { title: `¡Hola, ${fn}! 👋`, body: "Qué bueno verte otra vez por Suple Market." }
+      ? { title: `¡Bienvenido, ${fn}! 👋`, body: "Qué bueno verte otra vez por Suple Market." }
       : {
           title: "¡Bienvenido a Suple Market! 👋",
           body: "Suplementos originales · 10% off por transferencia.",
@@ -71,7 +76,7 @@ export function WelcomeToast() {
       setMsg(m);
       setVisible(true);
       try {
-        sessionStorage.setItem(SESSION_KEY, "1");
+        sessionStorage.setItem(SESSION_KEY, fn || "1");
       } catch {
         /* ignore */
       }
@@ -82,7 +87,7 @@ export function WelcomeToast() {
       clearTimeout(show);
       clearTimeout(hide);
     };
-  }, [user]);
+  }, [user, ready]);
 
   // El permiso de notificaciones solo se puede pedir tras un toque del usuario:
   // lo pedimos en el primer toque/click de la visita (una sola vez).
