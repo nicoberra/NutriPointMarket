@@ -11,6 +11,7 @@ import { AdminBilling } from "./AdminBilling";
 import { ValorMercaderia } from "./ValorMercaderia";
 import { ClubPanel } from "./ClubPanel";
 import { RegaloPanel } from "./RegaloPanel";
+import { PromosPanel } from "./PromosPanel";
 import { resumenCompra } from "./Compras";
 import { PullToRefresh } from "./PullToRefresh";
 import { RedesPanel } from "./RedesPanel";
@@ -431,6 +432,7 @@ export function AdminApp() {
             <div className="space-y-4">
               <AdminRecords config={CLIENTES_CFG} orderConfig={PEDIDOS_CFG} onToast={setToast} />
               {/* Abajo de la lista: no molestan al agregar o buscar clientes. */}
+              <PromosPanel onToast={setToast} />
               <ClubPanel onToast={setToast} />
               <RegaloPanel onToast={setToast} />
             </div>

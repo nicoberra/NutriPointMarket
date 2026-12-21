@@ -143,7 +143,7 @@ const items = (arr) => JSON.stringify(arr);
 
 /* --------------------------------- Pruebas -------------------------------- */
 console.log("Versión y lecturas");
-check("version v27", call({ action: "version" }).version === "v27");
+check("version v28", call({ action: "version" }).version === "v28");
 const l1 = call({ action: "productos_list" });
 check("productos_list público sin costos", l1.ok && l1.data.length === 5 && !("costo" in l1.data[0]));
 const hitsAntes = cacheHits;
@@ -720,6 +720,79 @@ console.log("Regalo con cupón");
   book.sheets.Productos.rows = book.sheets.Productos.rows.filter((r) => r[0] !== "Cupon Test");
   book.sheets.Leads.rows = book.sheets.Leads.rows.slice(0, 1);
   check("limpieza de pedidos de prueba del cupón", pedidos().length === n0);
+}
+
+console.log("Códigos promocionales");
+{
+  const kP = ctx.__keysOf("Pedidos");
+  const filaPedido = (id) => book.sheets.Pedidos.rows.find((r) => r[kP.indexOf("id")] === id);
+  const pagar = (id) => { filaPedido(id)[kP.indexOf("cobrado")] = "sí"; };
+  const cupon = (codigo) => call({ action: "cupon", codigo: codigo || "" });
+  const n0 = pedidos().length;
+  book.sheets.Productos.rows.push(rowFrom("Productos", { nombre: "Promo Test", categoria: "Kinesio", precio: 10000, stock: "sí", cantidad: 1000 }));
+  const tok = ctx.crearToken().token;
+  const alta = (o) => call({ action: "add", tab: "Promos", token: tok, data: JSON.stringify(o) });
+  const editar = (id, o) => call({ action: "update", tab: "Promos", id, token: tok, data: JSON.stringify(o) });
+  const ped = (id, tel, monto, q, codigo, extra) => addPedido(Object.assign({ id, cliente: "C" + tel, telefono: tel, monto, pago: "Transferencia", items: items([{ n: "Promo Test", q }]), cupon: codigo }, extra || {}));
+
+  check("Promos sin token → auth", call({ action: "add", tab: "Promos", data: JSON.stringify({ codigo: "X10", valor: 10 }) }).error === "auth");
+  check("código inválido → rechazo", /3 a 20/.test(alta({ id: "pr1", codigo: "a b", tipo: "monto", valor: 1000 }).error));
+  check("código SUPLE- → rechazo", /regalo/.test(alta({ id: "pr1", codigo: "SUPLE-ABC123", tipo: "monto", valor: 1000 }).error));
+  check("porcentaje de más del 50 → rechazo", /entre 1 y 50/.test(alta({ id: "pr1", codigo: "MUCHO", tipo: "porcentaje", valor: 80 }).error));
+  const a1 = alta({ id: "pr1", codigo: " navidad10 ", tipo: "porcentaje", valor: 10 });
+  check("alta NAVIDAD10 10% (se normaliza a mayúsculas)", a1.ok && book.sheets.Promos.rows.some((r) => r.includes("NAVIDAD10")), a1);
+  check("código repetido → rechazo", /Ya existe/.test(alta({ id: "pr2", codigo: "Navidad10", tipo: "monto", valor: 500 }).error));
+  check("consultar código válido (sin token)", cupon("navidad10").data.valido === true && cupon("NAVIDAD10").data.tipo === "porcentaje" && cupon("NAVIDAD10").data.valor === 10);
+  check("código inexistente", /no existe/.test(cupon("NOEXISTE").data.motivo));
+
+  // Uso: 2 × 10.000 con transferencia → 20.000 − 10% = 18.000; varios clientes pueden usarlo.
+  const r1 = ped("ped1794000000001", "1155560001", 18000, 2, "NAVIDAD10");
+  check("pedido con promo: 20.000 − 10% = 18.000", r1.ok && r1.data.monto === 18000 && r1.data.cupon === "NAVIDAD10 $2000", r1);
+  const r2 = ped("ped1794000000002", "1155560002", 18000, 2, "navidad10");
+  check("  ...otro cliente también lo puede usar", r2.ok && r2.data.monto === 18000, r2);
+  const r2b = ped("ped1794000000003", "1155560001", 9000, 1, "NAVIDAD10");
+  check("  ...sin «uno por cliente» el mismo cliente lo repite", r2b.ok, r2b);
+  check("  ...monto manipulado → rechazo", ped("ped1794000000004", "1155560003", 100, 1, "NAVIDAD10").ok === false);
+
+  // Uno por cliente
+  editar("pr1", { unaPorCliente: "sí" });
+  const r3 = ped("ped1794000000005", "+54 9 11 5556-0001", 9000, 1, "NAVIDAD10");
+  check("uno por cliente: el mismo WhatsApp → rechazo", r3.ok === false && /Ya usaste/.test(r3.error), r3);
+  check("  ...un cliente nuevo sí", ped("ped1794000000006", "1155560009", 9000, 1, "NAVIDAD10").ok);
+
+  // Compra mínima
+  const a2 = alta({ id: "pr2", codigo: "VERANO5000", tipo: "monto", valor: 5000, minimo: 15000 });
+  check("alta VERANO5000 $5.000 desde $15.000", a2.ok && cupon("VERANO5000").data.minimo === 15000, a2);
+  const r4 = ped("ped1794000000007", "1155560010", 5000, 1, "VERANO5000");
+  check("debajo de la compra mínima → rechazo", r4.ok === false && /desde \$15\.000/.test(r4.error), r4);
+  const r5 = ped("ped1794000000008", "1155560010", 15000, 2, "VERANO5000");
+  check("  ...con 20.000 sí: 20.000 − 5.000", r5.ok && r5.data.monto === 15000, r5);
+
+  // Máximo de usos (cuentan los pagados o recientes; sin pagar +48 h se libera)
+  alta({ id: "pr3", codigo: "PRIMEROS2", tipo: "monto", valor: 1000, maxUsos: 2 });
+  check("usos 1 y 2", ped("ped1794000000009", "1155560020", 9000, 1, "PRIMEROS2").ok && ped("ped1794000000010", "1155560021", 9000, 1, "PRIMEROS2").ok);
+  check("  ...el tercero → agotado", /agotó/.test(ped("ped1794000000011", "1155560022", 9000, 1, "PRIMEROS2").error) && /agotó/.test(cupon("PRIMEROS2").data.motivo));
+  filaPedido("ped1794000000010")[kP.indexOf("fecha")] = "2026-01-01 10:00";
+  check("  ...un uso sin pagar +48 h se libera", cupon("PRIMEROS2").data.valido === true);
+  pagar("ped1794000000009");
+  check("  ...el pagado sigue contando", ped("ped1794000000012", "1155560023", 9000, 1, "PRIMEROS2").ok && /agotó/.test(cupon("PRIMEROS2").data.motivo));
+
+  // Vencimiento y pausa
+  alta({ id: "pr4", codigo: "VIEJO", tipo: "monto", valor: 1000, vence: "2026-01-01" });
+  check("código vencido", cupon("VIEJO").data.valido === false && /venció el 01\/01\/2026/.test(cupon("VIEJO").data.motivo));
+  editar("pr2", { activo: "no" });
+  check("código pausado", cupon("VERANO5000").data.valido === false && /no está activo/.test(cupon("VERANO5000").data.motivo));
+  check("Promos con token se lee", call({ action: "list", tab: "Promos", token: tok }).data.length === 4);
+  check("Promos sin token → auth", call({ action: "list", tab: "Promos" }).error === "auth");
+
+  // El cupón del regalo sigue andando aparte (SUPLE-...): inexistente → mensaje del regalo.
+  check("los SUPLE- siguen siendo del regalo", cupon("SUPLE-ZZZZZZ").data.valido === false);
+
+  // Limpieza
+  book.sheets.Pedidos.rows = book.sheets.Pedidos.rows.filter((r, i) => i === 0 || !/^ped1794000000\d{3}$/.test(String(r[kP.indexOf("id")])));
+  book.sheets.Productos.rows = book.sheets.Productos.rows.filter((r) => r[0] !== "Promo Test");
+  book.sheets.Promos.rows = book.sheets.Promos.rows.slice(0, 1);
+  check("limpieza de pedidos de prueba de promos", pedidos().length === n0);
 }
 
 console.log("Caja (plata disponible)");

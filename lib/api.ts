@@ -784,6 +784,8 @@ export interface CuponEstado {
   valor: number;
   /** AAAA-MM-DD */
   vence: string;
+  /** Compra mínima en productos (códigos promocionales; 0 = sin mínimo). */
+  minimo: number;
 }
 
 export interface LeadResultado {
@@ -823,6 +825,7 @@ export async function cuponConsultar(codigo: string): Promise<CuponEstado | null
       tipo: tipoCupon(r.data.tipo),
       valor: toNum(r.data.valor),
       vence: String(r.data.vence ?? ""),
+      minimo: toNum(r.data.minimo),
     };
   } catch {
     return null;

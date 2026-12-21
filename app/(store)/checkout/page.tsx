@@ -60,7 +60,7 @@ export default function CheckoutPage() {
   const aplicarCupon = async (codigoIn: string, silencioso = false) => {
     const codigo = normalizarCodigo(codigoIn);
     if (!esCodigoValido(codigo)) {
-      if (!silencioso) setCuponMsg("El código tiene que ser como SUPLE-ABC123.");
+      if (!silencioso) setCuponMsg("Revisá el código: va con letras y números, sin espacios.");
       return;
     }
     setCuponCargando(true);
@@ -77,7 +77,7 @@ export default function CheckoutPage() {
       setCuponMsg(r.motivo || "El cupón no es válido.");
       return;
     }
-    const c = { codigo, tipo: r.tipo, valor: r.valor };
+    const c = { codigo, tipo: r.tipo, valor: r.valor, ...(r.minimo > 0 ? { minimo: r.minimo } : {}) };
     guardarCupon(c);
     setCupon(c);
     setCuponTxt("");
@@ -282,12 +282,14 @@ export default function CheckoutPage() {
         envio: envioTexto,
         metodo,
         items: itemsJson,
-        cupon: cupon?.codigo ?? "",
+        // Un código con compra mínima que todavía no se alcanza no se manda
+        // (el servidor rechazaría el pedido entero).
+        cupon: descCup > 0 ? cupon?.codigo ?? "" : "",
         hp: String(fd.get(CAMPO_TRAMPA) || ""),
       });
       // El cupón ya quedó usado en este pedido: se borra de este navegador. Con
       // Mercado Pago recién cuando se paga (si vuelve a reintentar, lo conserva).
-      if (cupon && metodo !== "Mercado Pago") guardarCupon(null);
+      if (cupon && descCup > 0 && metodo !== "Mercado Pago") guardarCupon(null);
 
       if (metodo === "Mercado Pago") {
         const link = await mpCreatePreference({
@@ -742,10 +744,18 @@ export default function CheckoutPage() {
                         quitar
                       </button>
                     </dt>
-                    <dd className="shrink-0 font-semibold">− {formatPrice(descuentoCup)}</dd>
+                    <dd className="shrink-0 font-semibold">
+                      {descuentoCup > 0 ? `− ${formatPrice(descuentoCup)}` : "—"}
+                    </dd>
                   </div>
                 )}
               </dl>
+                {cupon?.minimo && descuentoCup === 0 ? (
+                  <p className="mt-1.5 text-xs text-muted">
+                    Este código vale para compras desde {formatPrice(cupon.minimo)} en productos. Te faltan{" "}
+                    {formatPrice(Math.max(0, cupon.minimo - (subtotal - descuento - descuentoClub)))}.
+                  </p>
+                ) : null}
               {!cupon && (
                 <div className="mt-3">
                   <div className="flex gap-2">

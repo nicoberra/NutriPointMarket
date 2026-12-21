@@ -9,10 +9,13 @@ export interface CuponGuardado {
   codigo: string;
   tipo: "monto" | "porcentaje";
   valor: number;
+  /** Compra mínima en productos para que valga (códigos promocionales; 0 = sin mínimo). */
+  minimo?: number;
 }
 
 const KEY = "sm-cupon-v1";
-const CODIGO = /^SUPLE-[A-Z0-9]{6}$/;
+// Cupón del regalo (SUPLE-XXXXXX) o código promocional del CRM (ej. NAVIDAD10).
+const CODIGO = /^[A-Z0-9][A-Z0-9-]{2,19}$/;
 
 export function normalizarCodigo(v: string): string {
   return v.trim().toUpperCase().replace(/\s+/g, "");
@@ -41,8 +44,9 @@ export function guardarCupon(c: CuponGuardado | null): void {
 }
 
 /** Descuento del cupón sobre el importe de los productos (mismo cálculo que el servidor). */
-export function descuentoCupon(c: Pick<CuponGuardado, "tipo" | "valor">, base: number): number {
+export function descuentoCupon(c: Pick<CuponGuardado, "tipo" | "valor" | "minimo">, base: number): number {
   if (base <= 0 || c.valor <= 0) return 0;
+  if (c.minimo && base < c.minimo) return 0;
   const d = c.tipo === "porcentaje" ? Math.round((base * c.valor) / 100) : c.valor;
   return Math.min(d, base);
 }

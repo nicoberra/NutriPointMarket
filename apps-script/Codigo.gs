@@ -18,7 +18,7 @@
  * ============================================================================ */
 
 var SHEET_ID = "12paAzW6OcSgYv4u6L7QVI4tpvrEx1yqnujW0OjcieMc";
-var API_VERSION = "v27"; // v27: arreglos de stock silenciosos (sabor fijo de combo, cantidad sin seguimiento, pedidos del CRM sin pasarse del stock, compras por diferencia, productos renombrados, MP vencidos y reintegros, fechas del Club/cupones) // v26: chat con el Director de la oficina desde CRM > Redes // v25: calendario de Redes por mes + lectura de productos y ventas (sin datos de clientes) para la oficina // v24: análisis de precio por producto (bajo/medio/alto con fuentes) visible solo en el CRM // v23: sección Redes del CRM (subir historias, posteos y reels al Drive de la oficina y aprobar lo que espera el OK) // v22: guardar un producto desde el CRM ya no pisa el stock si cambió mientras se editaba // v21: aviso al celular cuando un producto publicado en App del Barrio se queda sin stock o vuelve a tener // v20: compradores web a Clientes + avisos al celular por cada compra web // v19: un pedido marcado "no cobrado" no suma sello del Club // v18: caja (saldo inicial por medio de pago para "Plata disponible") // v17: regalo con cupón (pestaña Leads, cupón único validado en el servidor) // v16: Club de sellos (premio en la N-ésima compra, descuento aplicado y validado en el servidor) // v15: venta por caja o por unidad (Unidades por caja + Precio caja) // v14: un producto puede estar en varias categorías ("A | B") // v13: compras pendientes (se revisan y se suman al stock después) // v12: lectura de compras con Claude Haiku 5.5 (el más barato) // v11: las compras leen fotos, archivos y texto con Claude // v10: las compras crean los productos nuevos // v9: las compras suman stock // v8: envío gratis desde $120.000 // v7: compras de mercadería (pestaña Compras) // v6: límite contra abuso, campo trampa y bloqueo de login // v3: validación de pedidos, bloqueo, caché y registro de errores
+var API_VERSION = "v28"; // v28: códigos promocionales generales (pestaña Promos: % o $, compra mínima, vencimiento, máximo de usos y uno por cliente) // v27: arreglos de stock silenciosos (sabor fijo de combo, cantidad sin seguimiento, pedidos del CRM sin pasarse del stock, compras por diferencia, productos renombrados, MP vencidos y reintegros, fechas del Club/cupones) // v26: chat con el Director de la oficina desde CRM > Redes // v25: calendario de Redes por mes + lectura de productos y ventas (sin datos de clientes) para la oficina // v24: análisis de precio por producto (bajo/medio/alto con fuentes) visible solo en el CRM // v23: sección Redes del CRM (subir historias, posteos y reels al Drive de la oficina y aprobar lo que espera el OK) // v22: guardar un producto desde el CRM ya no pisa el stock si cambió mientras se editaba // v21: aviso al celular cuando un producto publicado en App del Barrio se queda sin stock o vuelve a tener // v20: compradores web a Clientes + avisos al celular por cada compra web // v19: un pedido marcado "no cobrado" no suma sello del Club // v18: caja (saldo inicial por medio de pago para "Plata disponible") // v17: regalo con cupón (pestaña Leads, cupón único validado en el servidor) // v16: Club de sellos (premio en la N-ésima compra, descuento aplicado y validado en el servidor) // v15: venta por caja o por unidad (Unidades por caja + Precio caja) // v14: un producto puede estar en varias categorías ("A | B") // v13: compras pendientes (se revisan y se suman al stock después) // v12: lectura de compras con Claude Haiku 5.5 (el más barato) // v11: las compras leen fotos, archivos y texto con Claude // v10: las compras crean los productos nuevos // v9: las compras suman stock // v8: envío gratis desde $120.000 // v7: compras de mercadería (pestaña Compras) // v6: límite contra abuso, campo trampa y bloqueo de login // v3: validación de pedidos, bloqueo, caché y registro de errores
 
 // Repo de GitHub donde se guardan las fotos de productos (en public/productos/).
 // El token NO va acá: se guarda en Propiedades del script como GITHUB_TOKEN.
@@ -125,6 +125,25 @@ var TABLES = {
       ["email", "Email"], // email del cliente (la web lo manda; sirve para el Club de sellos)
       ["club", "Club"], // "premio $X" cuando este pedido usó el premio del Club de sellos
       ["cupon", "Cupón"], // "SUPLE-XXXXXX $X" cuando este pedido usó un cupón del regalo
+    ],
+    idField: "id",
+  },
+  // Códigos promocionales generales (ej. NAVIDAD10) que se crean desde el CRM.
+  // Los usos se cuentan desde Pedidos (columna Cupón "CODIGO $X"), así nunca
+  // quedan desfasados.
+  Promos: {
+    columns: [
+      ["id", "id"],
+      ["fecha", "Fecha"],
+      ["codigo", "Código"],
+      ["tipo", "Tipo"], // "porcentaje" | "monto"
+      ["valor", "Valor"],
+      ["minimo", "Compra mínima"], // 0 = sin mínimo
+      ["vence", "Vence"], // AAAA-MM-DD, vacío = sin vencimiento
+      ["maxUsos", "Usos máximos"], // 0 = sin límite
+      ["unaPorCliente", "Una por cliente"], // "sí" | "no"
+      ["activo", "Activo"], // "sí" | "no"
+      ["notas", "Notas"],
     ],
     idField: "id",
   },
@@ -391,7 +410,7 @@ function ejecutar(action, p, e, esAdmin) {
         // Sin token (tienda pública) solo pasan los campos permitidos y el
         // monto se recalcula acá con los precios de la planilla.
         if (esAdmin) {
-          out = { ok: true, data: addRow(p.tab, parseData(p)) };
+          out = { ok: true, data: addRow(p.tab, p.tab === "Promos" ? promoValidar(parseData(p), "") : parseData(p)) };
         } else {
           var alta = validarAltaPublica(p.tab, parseData(p));
           // Reintento del mismo pedido (misma compra): no se duplica.
@@ -409,7 +428,7 @@ function ejecutar(action, p, e, esAdmin) {
         }
         break;
       case "update":
-        out = { ok: true, data: updateRow(p.tab, p.id, parseData(p)) };
+        out = { ok: true, data: updateRow(p.tab, p.id, p.tab === "Promos" ? promoValidar(parseData(p), p.id) : parseData(p)) };
         break;
       case "delete":
         out = { ok: true, data: deleteRow(p.tab, p.id) };
@@ -1123,7 +1142,7 @@ function validarAltaPublica(tab, obj) {
   // Cupón del regalo: único, de un solo uso y con vencimiento. Se valida acá.
   var descCupon = 0, codigoCupon = String(limpio.cupon || "").trim().toUpperCase();
   if (codigoCupon) {
-    var cu = cuponEstado(codigoCupon, limpio.telefono, limpio.email);
+    var cu = cuponEstado(codigoCupon, limpio.telefono, limpio.email, calc.subtotal - descClub);
     if (!cu.valido) throw new Error(cu.motivo);
     descCupon = Math.min(cuponDescuento(cu, calc.subtotal - descClub), calc.subtotal - descClub);
   }
@@ -1661,7 +1680,9 @@ function filaCupon(codigo) {
 
 // ¿El cupón se puede usar ahora? Devuelve { valido, motivo, tipo, valor, vence }.
 // Con telefono/email (al crear el pedido) además exige que sea de quien lo pidió.
-function cuponEstado(codigo, telefono, email) {
+function cuponEstado(codigo, telefono, email, base) {
+  // Los códigos que no son del regalo (SUPLE-XXXXXX) son promos generales.
+  if (!/^SUPLE-/.test(String(codigo || "").trim().toUpperCase())) return promoEstado(codigo, telefono, email, base);
   var cfg = cuponConfig();
   var res = { valido: false, motivo: "", tipo: cfg.tipo, valor: cfg.valor, vence: "" };
   if (!cfg.activo) { res.motivo = "Los cupones del regalo no están activos en este momento."; return res; }
@@ -1694,7 +1715,105 @@ function cuponEstado(codigo, telefono, email) {
 
 function cuponPublico(codigo) {
   var e = cuponEstado(codigo);
-  return { valido: e.valido, motivo: e.motivo, tipo: e.tipo, valor: e.valor, vence: e.vence };
+  return { valido: e.valido, motivo: e.motivo, tipo: e.tipo, valor: e.valor, vence: e.vence, minimo: e.minimo || 0 };
+}
+
+/* ------------------------ Códigos promocionales -------------------------- */
+// Códigos generales que el dueño crea en el CRM (pestaña Promos). Cualquiera
+// los puede usar, con los límites que se elijan. El descuento lo calcula y
+// valida el servidor al crear el pedido, igual que el cupón del regalo.
+var PROMO_CODIGO = /^[A-Z0-9][A-Z0-9-]{2,19}$/;
+
+function promoNormCodigo(v) {
+  return String(v || "").trim().toUpperCase().replace(/\s+/g, "");
+}
+
+// Limpia y valida lo que manda el CRM al crear o editar un código.
+function promoValidar(obj, id) {
+  var o = {};
+  if (obj.codigo !== undefined) {
+    var cod = promoNormCodigo(obj.codigo);
+    if (!PROMO_CODIGO.test(cod)) throw new Error("El código tiene que tener de 3 a 20 letras o números (sin espacios).");
+    if (/^SUPLE-/.test(cod)) throw new Error("Los códigos que empiezan con SUPLE- son del regalo: elegí otro.");
+    var filas = listTable("Promos");
+    for (var i = 0; i < filas.length; i++) {
+      if (promoNormCodigo(filas[i].codigo) === cod && String(filas[i].id) !== String(id || "")) throw new Error("Ya existe el código " + cod + ".");
+    }
+    o.codigo = cod;
+  }
+  if (obj.tipo !== undefined) o.tipo = obj.tipo === "porcentaje" ? "porcentaje" : "monto";
+  if (obj.valor !== undefined) {
+    var v = Math.round(Number(obj.valor) || 0);
+    var tipo = o.tipo || obj.tipo;
+    if (v <= 0) throw new Error("Poné cuánto descuenta el código.");
+    if (tipo === "porcentaje" && v > 50) throw new Error("El porcentaje tiene que ser entre 1 y 50.");
+    if (v > 10000000) throw new Error("Monto inválido");
+    o.valor = v;
+  }
+  if (obj.minimo !== undefined) o.minimo = Math.max(0, Math.round(Number(obj.minimo) || 0));
+  if (obj.maxUsos !== undefined) o.maxUsos = Math.max(0, Math.floor(Number(obj.maxUsos) || 0));
+  if (obj.vence !== undefined) {
+    var ve = String(obj.vence || "").trim().slice(0, 10);
+    if (ve && !/^\d{4}-\d{2}-\d{2}$/.test(ve)) throw new Error("Fecha de vencimiento inválida");
+    o.vence = ve;
+  }
+  if (obj.unaPorCliente !== undefined) o.unaPorCliente = low(obj.unaPorCliente) === "sí" || obj.unaPorCliente === true ? "sí" : "no";
+  if (obj.activo !== undefined) o.activo = low(obj.activo) === "no" || obj.activo === false ? "no" : "sí";
+  if (obj.notas !== undefined) o.notas = String(obj.notas || "").slice(0, 300);
+  if (obj.id !== undefined && !id) o.id = String(obj.id);
+  if (!id && (!o.codigo || !o.valor)) throw new Error("Falta el código o el descuento.");
+  if (!id && o.activo === undefined) o.activo = "sí";
+  if (!id && o.unaPorCliente === undefined) o.unaPorCliente = "no";
+  if (!id && !o.tipo) o.tipo = "monto";
+  return o;
+}
+
+// Pedidos que cuentan como uso del código: pagados, entregados o recientes
+// (reservado 48 h). Uno que quedó sin pagar más de 48 h no cuenta.
+function promoUsos(cod) {
+  var keys = keysOf("Pedidos");
+  var data = sheetFor("Pedidos").getDataRange().getValues();
+  var iC = keys.indexOf("cupon"), out = [];
+  for (var r = 1; r < data.length; r++) {
+    var c = String(data[r][iC] || "").trim().toUpperCase();
+    if (c.split(" ")[0] !== cod) continue;
+    if (premioUsado(data[r], keys)) out.push({ tel: telefonoClave(data[r][keys.indexOf("telefono")]), email: emailDePedido(data[r], keys) });
+  }
+  return out;
+}
+
+// ¿El código promocional se puede usar ahora? Con base (importe de los
+// productos) controla la compra mínima; con telefono/email, "uno por cliente".
+function promoEstado(codigo, telefono, email, base) {
+  var cod = promoNormCodigo(codigo);
+  var res = { valido: false, motivo: "", tipo: "monto", valor: 0, vence: "", minimo: 0 };
+  if (!PROMO_CODIGO.test(cod)) { res.motivo = "El cupón no existe. Revisá que esté bien escrito."; return res; }
+  var filas = listTable("Promos"), pr = null;
+  for (var i = 0; i < filas.length; i++) if (promoNormCodigo(filas[i].codigo) === cod) { pr = filas[i]; break; }
+  if (!pr) { res.motivo = "El cupón no existe. Revisá que esté bien escrito."; return res; }
+  res.tipo = pr.tipo === "porcentaje" ? "porcentaje" : "monto";
+  res.valor = Math.max(0, Math.round(Number(pr.valor) || 0));
+  if (res.tipo === "porcentaje" && res.valor > 50) res.valor = 50;
+  res.minimo = Math.max(0, Math.round(Number(pr.minimo) || 0));
+  res.vence = fechaTxt(pr.vence).slice(0, 10);
+  if (low(pr.activo) === "no" || res.valor <= 0) { res.motivo = "Este código no está activo en este momento."; return res; }
+  var hoy = String(Utilities.formatDate(new Date(), "GMT-3", "yyyy-MM-dd")).slice(0, 10);
+  if (res.vence && res.vence < hoy) { res.motivo = "El código venció el " + res.vence.split("-").reverse().join("/") + "."; return res; }
+  var usos = promoUsos(cod);
+  var max = Math.max(0, Math.floor(Number(pr.maxUsos) || 0));
+  if (max > 0 && usos.length >= max) { res.motivo = "Este código ya se agotó."; return res; }
+  if (low(pr.unaPorCliente) === "sí" && (telefono !== undefined || email !== undefined)) {
+    var tel = telefonoClave(telefono), em = low(email);
+    for (var u = 0; u < usos.length; u++) {
+      if ((tel && usos[u].tel === tel) || (em && usos[u].email === em)) { res.motivo = "Ya usaste este código en otra compra."; return res; }
+    }
+  }
+  if (base !== undefined && res.minimo > 0 && base < res.minimo) {
+    res.motivo = "Este código vale para compras desde $" + String(res.minimo).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + " en productos.";
+    return res;
+  }
+  res.valido = true;
+  return res;
 }
 
 // Descuento del cupón sobre el importe de los productos (sin envío).
