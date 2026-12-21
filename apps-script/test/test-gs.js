@@ -143,7 +143,7 @@ const items = (arr) => JSON.stringify(arr);
 
 /* --------------------------------- Pruebas -------------------------------- */
 console.log("Versión y lecturas");
-check("version v28", call({ action: "version" }).version === "v28");
+check("version v29", call({ action: "version" }).version === "v29");
 const l1 = call({ action: "productos_list" });
 check("productos_list público sin costos", l1.ok && l1.data.length === 5 && !("costo" in l1.data[0]));
 const hitsAntes = cacheHits;
@@ -1172,6 +1172,18 @@ console.log("Redes: subir al Drive por partes y conexión con la oficina (v23)")
   console.log("    ventas de prueba:", JSON.stringify(r.data.total), r.data.porProducto.length, "productos");
   check("  ...sin datos de clientes ni pagos", !/telefono|email|cliente|pago|comprobante|cupon|club/i.test(JSON.stringify(r.data)), r.data);
   check("oficina_ventas sin clave: auth", call({ action: "oficina_ventas" }).error === "auth");
+  // v29: contador de visitas y estadísticas para la oficina.
+  check("visita sin token: se cuenta", call({ action: "visita", fuente: "instagram" }).contada === true);
+  call({ action: "visita", fuente: "instagram" });
+  call({ action: "visita", fuente: "<script>" });
+  call({ action: "visita", fuente: "google" });
+  const vis = book.sheets.Visitas.rows.slice(1);
+  check("visitas: un renglón por día y fuente", vis.length === 3 && vis.find((r) => r[1] === "instagram")[2] === 2, vis);
+  check("visitas: fuente rara queda como otra_web", vis.some((r) => r[1] === "otra_web") && !JSON.stringify(vis).includes("script"), vis);
+  r = call({ action: "oficina_estadisticas", clave_oficina: "CLAVE-OFICINA-PRUEBA", dias: "7" });
+  check("oficina_estadisticas: visitas y ventas por día", r.ok && r.data.porDia.length === 7 && r.data.total.visitas === 4 && r.data.porFuente[0].fuente === "instagram" && "facturacion" in r.data.porDia[0], r.data);
+  check("  ...sin datos de clientes", !/telefono|email|cliente|nombre/i.test(JSON.stringify(r.data)), r.data);
+  check("oficina_estadisticas sin clave: auth", call({ action: "oficina_estadisticas" }).error === "auth");
   // v26: chat con el Director (la respuesta 202 también vale).
   r = post({ action: "redes_chat_enviar", mensaje: "¿Qué sale mañana?" });
   const ultChat = oficina[oficina.length - 1];

@@ -18,7 +18,7 @@
  * ============================================================================ */
 
 var SHEET_ID = "12paAzW6OcSgYv4u6L7QVI4tpvrEx1yqnujW0OjcieMc";
-var API_VERSION = "v28"; // v28: códigos promocionales generales (pestaña Promos: % o $, compra mínima, vencimiento, máximo de usos y uno por cliente) // v27: arreglos de stock silenciosos (sabor fijo de combo, cantidad sin seguimiento, pedidos del CRM sin pasarse del stock, compras por diferencia, productos renombrados, MP vencidos y reintegros, fechas del Club/cupones) // v26: chat con el Director de la oficina desde CRM > Redes // v25: calendario de Redes por mes + lectura de productos y ventas (sin datos de clientes) para la oficina // v24: análisis de precio por producto (bajo/medio/alto con fuentes) visible solo en el CRM // v23: sección Redes del CRM (subir historias, posteos y reels al Drive de la oficina y aprobar lo que espera el OK) // v22: guardar un producto desde el CRM ya no pisa el stock si cambió mientras se editaba // v21: aviso al celular cuando un producto publicado en App del Barrio se queda sin stock o vuelve a tener // v20: compradores web a Clientes + avisos al celular por cada compra web // v19: un pedido marcado "no cobrado" no suma sello del Club // v18: caja (saldo inicial por medio de pago para "Plata disponible") // v17: regalo con cupón (pestaña Leads, cupón único validado en el servidor) // v16: Club de sellos (premio en la N-ésima compra, descuento aplicado y validado en el servidor) // v15: venta por caja o por unidad (Unidades por caja + Precio caja) // v14: un producto puede estar en varias categorías ("A | B") // v13: compras pendientes (se revisan y se suman al stock después) // v12: lectura de compras con Claude Haiku 5.5 (el más barato) // v11: las compras leen fotos, archivos y texto con Claude // v10: las compras crean los productos nuevos // v9: las compras suman stock // v8: envío gratis desde $120.000 // v7: compras de mercadería (pestaña Compras) // v6: límite contra abuso, campo trampa y bloqueo de login // v3: validación de pedidos, bloqueo, caché y registro de errores
+var API_VERSION = "v29"; // v29: contador de visitas propio (pestaña Visitas: por día y fuente, sin datos personales) + oficina_estadisticas (visitas y ventas por día para la oficina) // v28: códigos promocionales generales (pestaña Promos: % o $, compra mínima, vencimiento, máximo de usos y uno por cliente) // v27: arreglos de stock silenciosos (sabor fijo de combo, cantidad sin seguimiento, pedidos del CRM sin pasarse del stock, compras por diferencia, productos renombrados, MP vencidos y reintegros, fechas del Club/cupones) // v26: chat con el Director de la oficina desde CRM > Redes // v25: calendario de Redes por mes + lectura de productos y ventas (sin datos de clientes) para la oficina // v24: análisis de precio por producto (bajo/medio/alto con fuentes) visible solo en el CRM // v23: sección Redes del CRM (subir historias, posteos y reels al Drive de la oficina y aprobar lo que espera el OK) // v22: guardar un producto desde el CRM ya no pisa el stock si cambió mientras se editaba // v21: aviso al celular cuando un producto publicado en App del Barrio se queda sin stock o vuelve a tener // v20: compradores web a Clientes + avisos al celular por cada compra web // v19: un pedido marcado "no cobrado" no suma sello del Club // v18: caja (saldo inicial por medio de pago para "Plata disponible") // v17: regalo con cupón (pestaña Leads, cupón único validado en el servidor) // v16: Club de sellos (premio en la N-ésima compra, descuento aplicado y validado en el servidor) // v15: venta por caja o por unidad (Unidades por caja + Precio caja) // v14: un producto puede estar en varias categorías ("A | B") // v13: compras pendientes (se revisan y se suman al stock después) // v12: lectura de compras con Claude Haiku 5.5 (el más barato) // v11: las compras leen fotos, archivos y texto con Claude // v10: las compras crean los productos nuevos // v9: las compras suman stock // v8: envío gratis desde $120.000 // v7: compras de mercadería (pestaña Compras) // v6: límite contra abuso, campo trampa y bloqueo de login // v3: validación de pedidos, bloqueo, caché y registro de errores
 
 // Repo de GitHub donde se guardan las fotos de productos (en public/productos/).
 // El token NO va acá: se guarda en Propiedades del script como GITHUB_TOKEN.
@@ -146,6 +146,16 @@ var TABLES = {
       ["notas", "Notas"],
     ],
     idField: "id",
+  },
+  // Visitas a la tienda: una por sesión del navegador, sumadas por día y fuente.
+  // Sin IP, sin cookies y sin nada que identifique a la persona.
+  Visitas: {
+    columns: [
+      ["fecha", "Fecha"],
+      ["fuente", "Fuente"],
+      ["visitas", "Visitas"],
+    ],
+    idField: "fecha",
   },
   Leads: {
     columns: [
@@ -282,6 +292,7 @@ var LIMITES = {
   cupon:       { porId: [10, 600], global: [60, 60] },
   crm:         { global: [30, 60] },
   oficina:     { global: [60, 60] },
+  visita:      { global: [150, 60] },
 };
 var MSG_LIMITE = "Hiciste muchos intentos seguidos. Esperá unos minutos y volvé a probar.";
 var MSG_TRAMPA = "No pudimos procesar el envío. Recargá la página y probá de nuevo.";
@@ -334,7 +345,11 @@ function controlarAbuso(action, p) {
       break;
     case "oficina_productos":
     case "oficina_ventas":
+    case "oficina_estadisticas":
       limitar("oficina", "");
+      break;
+    case "visita":
+      limitar("visita", "");
       break;
   }
 }
@@ -548,6 +563,12 @@ function ejecutar(action, p, e, esAdmin) {
         break;
       case "oficina_ventas":
         out = { ok: true, data: oficinaVentas(p) };
+        break;
+      case "oficina_estadisticas":
+        out = { ok: true, data: oficinaEstadisticas(p) };
+        break;
+      case "visita":
+        out = registrarVisita(p);
         break;
       case "redes_aprobar":
         out = redesAprobar(p);
@@ -2829,9 +2850,11 @@ function esAccionPublica(action, p) {
     case "lead":
     case "cupon":
     case "push_ultimo":
+    case "visita":
       return true;
     case "oficina_productos":
     case "oficina_ventas":
+    case "oficina_estadisticas":
       return claveOficinaValida(p.clave_oficina);
     case "list":
       return p.tab === "Categorias";
@@ -3966,6 +3989,99 @@ function oficinaVentas(p) {
   var listaProd = Object.keys(porProducto).map(function (k) { return porProducto[k]; })
     .sort(function (a, b) { return b.unidades - a.unidades; });
   return { desde: desdeTxt, dias: dias, total: total, porDia: listaDias, porProducto: listaProd };
+}
+
+/* ---- Visitas a la tienda (pedido de la oficina, 21/12/2026) ---- */
+// La tienda manda una visita por sesión del navegador con la fuente (de dónde
+// vino). Se suman en la pestaña Visitas: un renglón por día y fuente.
+var FUENTES_VISITA = {
+  directo: 1, google: 1, instagram: 1, facebook: 1, tiktok: 1, whatsapp: 1,
+  youtube: 1, mercadolibre: 1, mail: 1, anuncio: 1, otra_web: 1,
+};
+
+function diaVisita(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, "GMT-3", "yyyy-MM-dd");
+  return String(v || "").slice(0, 10);
+}
+
+function registrarVisita(p) {
+  var fuente = low(p.fuente).replace(/[^a-z_]/g, "");
+  if (!FUENTES_VISITA[fuente]) fuente = "otra_web";
+  var hoy = Utilities.formatDate(new Date(), "GMT-3", "yyyy-MM-dd").slice(0, 10);
+  // Bloqueo corto: si hay mucha demanda (pedidos), la visita no se cuenta y listo.
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(3000)) return { ok: true, contada: false };
+  try {
+    var sh = sheetFor("Visitas");
+    var n = sh.getLastRow();
+    if (n >= 2) {
+      // Los renglones de hoy están al final: alcanza con mirar los últimos.
+      var desde = Math.max(2, n - 40);
+      var vals = sh.getRange(desde, 1, n - desde + 1, 3).getValues();
+      for (var i = vals.length - 1; i >= 0; i--) {
+        if (diaVisita(vals[i][0]) === hoy && String(vals[i][1]) === fuente) {
+          sh.getRange(desde + i, 3).setValue((Number(vals[i][2]) || 0) + 1);
+          return { ok: true, contada: true };
+        }
+      }
+    }
+    sh.appendRow([hoy, fuente, 1]);
+    return { ok: true, contada: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Visitas y ventas por día para la oficina. ?dias=N (1 a 180, por defecto 30).
+// Sin datos de clientes: solo totales.
+function oficinaEstadisticas(p) {
+  var v = oficinaVentas(p);
+  var desde = String(v.desde).slice(0, 10);
+  var filas = [];
+  try { filas = sheetFor("Visitas").getDataRange().getValues().slice(1); } catch (e) {}
+  var porDia = {}, porFuente = {}, total = 0, primera = "";
+  for (var i = 0; i < filas.length; i++) {
+    var f = diaVisita(filas[i][0]);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(f)) continue;
+    if (!primera || f < primera) primera = f;
+    if (f < desde) continue;
+    var n = Math.max(0, Number(filas[i][2]) || 0);
+    var fuente = String(filas[i][1] || "otra_web");
+    porDia[f] = (porDia[f] || 0) + n;
+    porFuente[fuente] = (porFuente[fuente] || 0) + n;
+    total += n;
+  }
+  var ventasDia = {};
+  v.porDia.forEach(function (d) { ventasDia[String(d.fecha).slice(0, 10)] = d; });
+  var dias = [];
+  var d0 = new Date(desde + "T12:00:00-03:00");
+  for (var k = 0; k < v.dias; k++) {
+    var fd = Utilities.formatDate(new Date(d0.getTime() + k * 86400000), "GMT-3", "yyyy-MM-dd").slice(0, 10);
+    var vd = ventasDia[fd];
+    dias.push({
+      fecha: fd,
+      visitas: porDia[fd] || 0,
+      pedidos: vd ? vd.pedidos : 0,
+      facturacion: vd ? vd.facturacion : 0,
+      unidades: vd ? vd.unidades : 0,
+    });
+  }
+  var fuentes = Object.keys(porFuente).map(function (k2) { return { fuente: k2, visitas: porFuente[k2] }; })
+    .sort(function (a, b) { return b.visitas - a.visitas; });
+  return {
+    desde: desde,
+    dias: v.dias,
+    visitasMedidasDesde: primera || null,
+    total: {
+      visitas: total,
+      pedidos: v.total.pedidos,
+      facturacion: v.total.facturacion,
+      unidades: v.total.unidades,
+      conversion: total > 0 ? Math.round((v.total.pedidos / total) * 10000) / 100 : null,
+    },
+    porDia: dias,
+    porFuente: fuentes,
+  };
 }
 
 function redesAprobar(p) {
