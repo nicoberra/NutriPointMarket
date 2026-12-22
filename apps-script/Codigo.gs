@@ -18,7 +18,7 @@
  * ============================================================================ */
 
 var SHEET_ID = "12paAzW6OcSgYv4u6L7QVI4tpvrEx1yqnujW0OjcieMc";
-var API_VERSION = "v29"; // v29: contador de visitas propio (pestaña Visitas: por día y fuente, sin datos personales) + oficina_estadisticas (visitas y ventas por día para la oficina) // v28: códigos promocionales generales (pestaña Promos: % o $, compra mínima, vencimiento, máximo de usos y uno por cliente) // v27: arreglos de stock silenciosos (sabor fijo de combo, cantidad sin seguimiento, pedidos del CRM sin pasarse del stock, compras por diferencia, productos renombrados, MP vencidos y reintegros, fechas del Club/cupones) // v26: chat con el Director de la oficina desde CRM > Redes // v25: calendario de Redes por mes + lectura de productos y ventas (sin datos de clientes) para la oficina // v24: análisis de precio por producto (bajo/medio/alto con fuentes) visible solo en el CRM // v23: sección Redes del CRM (subir historias, posteos y reels al Drive de la oficina y aprobar lo que espera el OK) // v22: guardar un producto desde el CRM ya no pisa el stock si cambió mientras se editaba // v21: aviso al celular cuando un producto publicado en App del Barrio se queda sin stock o vuelve a tener // v20: compradores web a Clientes + avisos al celular por cada compra web // v19: un pedido marcado "no cobrado" no suma sello del Club // v18: caja (saldo inicial por medio de pago para "Plata disponible") // v17: regalo con cupón (pestaña Leads, cupón único validado en el servidor) // v16: Club de sellos (premio en la N-ésima compra, descuento aplicado y validado en el servidor) // v15: venta por caja o por unidad (Unidades por caja + Precio caja) // v14: un producto puede estar en varias categorías ("A | B") // v13: compras pendientes (se revisan y se suman al stock después) // v12: lectura de compras con Claude Haiku 5.5 (el más barato) // v11: las compras leen fotos, archivos y texto con Claude // v10: las compras crean los productos nuevos // v9: las compras suman stock // v8: envío gratis desde $120.000 // v7: compras de mercadería (pestaña Compras) // v6: límite contra abuso, campo trampa y bloqueo de login // v3: validación de pedidos, bloqueo, caché y registro de errores
+var API_VERSION = "v30"; // v30: comprobantes de transferencia en una carpeta PRIVADA de Drive (antes quedaban públicos en el repo/web) + comprobante_ver solo para el CRM // v29: contador de visitas propio (pestaña Visitas: por día y fuente, sin datos personales) + oficina_estadisticas (visitas y ventas por día para la oficina) // v28: códigos promocionales generales (pestaña Promos: % o $, compra mínima, vencimiento, máximo de usos y uno por cliente) // v27: arreglos de stock silenciosos (sabor fijo de combo, cantidad sin seguimiento, pedidos del CRM sin pasarse del stock, compras por diferencia, productos renombrados, MP vencidos y reintegros, fechas del Club/cupones) // v26: chat con el Director de la oficina desde CRM > Redes // v25: calendario de Redes por mes + lectura de productos y ventas (sin datos de clientes) para la oficina // v24: análisis de precio por producto (bajo/medio/alto con fuentes) visible solo en el CRM // v23: sección Redes del CRM (subir historias, posteos y reels al Drive de la oficina y aprobar lo que espera el OK) // v22: guardar un producto desde el CRM ya no pisa el stock si cambió mientras se editaba // v21: aviso al celular cuando un producto publicado en App del Barrio se queda sin stock o vuelve a tener // v20: compradores web a Clientes + avisos al celular por cada compra web // v19: un pedido marcado "no cobrado" no suma sello del Club // v18: caja (saldo inicial por medio de pago para "Plata disponible") // v17: regalo con cupón (pestaña Leads, cupón único validado en el servidor) // v16: Club de sellos (premio en la N-ésima compra, descuento aplicado y validado en el servidor) // v15: venta por caja o por unidad (Unidades por caja + Precio caja) // v14: un producto puede estar en varias categorías ("A | B") // v13: compras pendientes (se revisan y se suman al stock después) // v12: lectura de compras con Claude Haiku 5.5 (el más barato) // v11: las compras leen fotos, archivos y texto con Claude // v10: las compras crean los productos nuevos // v9: las compras suman stock // v8: envío gratis desde $120.000 // v7: compras de mercadería (pestaña Compras) // v6: límite contra abuso, campo trampa y bloqueo de login // v3: validación de pedidos, bloqueo, caché y registro de errores
 
 // Repo de GitHub donde se guardan las fotos de productos (en public/productos/).
 // El token NO va acá: se guarda en Propiedades del script como GITHUB_TOKEN.
@@ -566,6 +566,9 @@ function ejecutar(action, p, e, esAdmin) {
         break;
       case "oficina_estadisticas":
         out = { ok: true, data: oficinaEstadisticas(p) };
+        break;
+      case "comprobante_ver":
+        out = comprobanteVer(p);
         break;
       case "visita":
         out = registrarVisita(p);
@@ -2375,28 +2378,65 @@ function subirComprobante(p) {
   if (low(rowPed[keysPed.indexOf("estado")]) === "pagado" || low(rowPed[keysPed.indexOf("cobrado")]) === "sí") {
     return { ok: false, error: "El pedido ya está cobrado" };
   }
-  var token = PropertiesService.getScriptProperties().getProperty("GITHUB_TOKEN");
-  if (!token) return { ok: false, error: "Falta GITHUB_TOKEN en Propiedades del script" };
-  var path = "public/comprobantes/" + slugImagen(p.pedido) + "-" + Date.now() + ".jpg";
-  var api = "https://api.github.com/repos/" + GITHUB_REPO + "/contents/" + path;
-  var res = UrlFetchApp.fetch(api, {
-    method: "put",
-    contentType: "application/json",
-    headers: {
-      Authorization: "Bearer " + token,
-      Accept: "application/vnd.github+json",
-      "User-Agent": "suplemarket-crm",
-    },
-    payload: JSON.stringify({ message: "comprobante: " + p.pedido, content: p.data, branch: GITHUB_BRANCH }),
-    muteHttpExceptions: true,
-  });
-  var code = res.getResponseCode();
-  if (code < 200 || code >= 300) {
-    return { ok: false, error: "GitHub " + code + ": " + res.getContentText().slice(0, 180) };
+  // Se guarda en una carpeta PRIVADA de Drive (solo la ve el dueño). En la
+  // planilla queda "drive:<id>" y el CRM la pide con comprobante_ver (con token).
+  var blob = Utilities.newBlob(Utilities.base64Decode(data), "image/jpeg", slugImagen(p.pedido) + "-" + Date.now() + ".jpg");
+  var file = carpetaComprobantes().createFile(blob);
+  updateRowByNumber("Pedidos", nPed, { comprobante: "drive:" + file.getId() });
+  return { ok: true };
+}
+
+var COMPROBANTES_CARPETA = "Suple Market - Comprobantes (privado)";
+
+function carpetaComprobantes() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty("COMPROBANTES_CARPETA_ID");
+  if (id) {
+    try { return DriveApp.getFolderById(id); } catch (e) {}
   }
-  var url = "https://raw.githubusercontent.com/" + GITHUB_REPO + "/" + GITHUB_BRANCH + "/" + path;
-  updateRowByNumber("Pedidos", nPed, { comprobante: url });
-  return { ok: true, url: url };
+  var it = DriveApp.getFoldersByName(COMPROBANTES_CARPETA);
+  var carpeta = it.hasNext() ? it.next() : DriveApp.createFolder(COMPROBANTES_CARPETA);
+  props.setProperty("COMPROBANTES_CARPETA_ID", carpeta.getId());
+  return carpeta;
+}
+
+// Solo el CRM (con token): devuelve la foto del comprobante de un pedido.
+function comprobanteVer(p) {
+  var n = findRowById("Pedidos", p.id);
+  if (n < 0) return { ok: false, error: "Pedido no encontrado" };
+  var keys = keysOf("Pedidos");
+  var ref = String(sheetFor("Pedidos").getRange(n, keys.indexOf("comprobante") + 1).getValue() || "").trim();
+  var m = /^drive:([A-Za-z0-9_-]+)$/.exec(ref);
+  if (!m) return { ok: false, error: "Este pedido no tiene comprobante guardado en Drive" };
+  var f = DriveApp.getFileById(m[1]);
+  return { ok: true, data: "data:image/jpeg;base64," + Utilities.base64Encode(f.getBlob().getBytes()), drive: "https://drive.google.com/file/d/" + m[1] + "/view" };
+}
+
+// Una sola vez (desde el editor): pasa a Drive los comprobantes viejos que se
+// guardaban en el repo (public/comprobantes) y deja "drive:<id>" en el pedido.
+function migrarComprobantes() {
+  var token = PropertiesService.getScriptProperties().getProperty("GITHUB_TOKEN");
+  var sh = sheetFor("Pedidos");
+  var keys = keysOf("Pedidos");
+  var col = keys.indexOf("comprobante") + 1;
+  var vals = sh.getRange(2, col, Math.max(1, sh.getLastRow() - 1), 1).getValues();
+  var hechos = 0, fallas = [];
+  for (var i = 0; i < vals.length; i++) {
+    var ref = String(vals[i][0] || "");
+    var m = /(public\/)?comprobantes\/([^?#\s]+\.jpg)/.exec(ref);
+    if (!m) continue;
+    var res = UrlFetchApp.fetch("https://api.github.com/repos/" + GITHUB_REPO + "/contents/public/comprobantes/" + m[2] + "?ref=" + GITHUB_BRANCH, {
+      headers: { Authorization: "Bearer " + token, Accept: "application/vnd.github.raw", "User-Agent": "suplemarket-crm" },
+      muteHttpExceptions: true,
+    });
+    if (res.getResponseCode() !== 200) { fallas.push(m[2] + " (" + res.getResponseCode() + ")"); continue; }
+    var file = carpetaComprobantes().createFile(res.getBlob().setName(m[2]).setContentType("image/jpeg"));
+    sh.getRange(i + 2, col).setValue("drive:" + file.getId());
+    hechos++;
+  }
+  var msg = "Comprobantes pasados a Drive: " + hechos + (fallas.length ? " · fallaron: " + fallas.join(", ") : "");
+  Logger.log(msg);
+  return msg;
 }
 
 /* ----------------------------- Mercado Pago ------------------------------ */

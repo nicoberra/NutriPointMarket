@@ -681,7 +681,7 @@ export async function subscribeEmail(email: string, hp = ""): Promise<boolean> {
   return addRow("Suscriptores", { email: email.trim().toLowerCase(), hp_sm: hp });
 }
 
-/** Sube el comprobante de transferencia de un pedido (se guarda en GitHub). */
+/** Sube el comprobante de transferencia de un pedido (se guarda en una carpeta privada de Drive). */
 export async function uploadComprobante(pedido: string, file: File): Promise<void> {
   const data = await resizeImageToBase64(file, 1400, 0.88);
   await fetch(SHEETS_API_URL, {

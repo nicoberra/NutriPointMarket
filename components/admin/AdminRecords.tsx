@@ -5,7 +5,7 @@ import { useConfirm } from "./useConfirm";
 import { OrderSheet } from "./OrderSheet";
 import { MoneyInput } from "./MoneyInput";
 import { CompraSheet } from "./Compras";
-import { addRow, updateRow, deleteRowDetalle, aprobarPedido, localAsset, lastApiError } from "@/lib/api";
+import { addRow, updateRow, deleteRowDetalle, aprobarPedido, localAsset, lastApiError, api } from "@/lib/api";
 import { peekTable, fetchTable, ensureTable, subscribeTable, patchTable } from "@/lib/tableCache";
 import { useProducts } from "@/context/ProductsContext";
 import { formatPrice } from "@/lib/format";
@@ -796,7 +796,30 @@ function DetailSheet({ row, onClose, onEdit }: { row: Row; onClose: () => void; 
   const brandOf = (n: string) => products.find((p) => p.name === n)?.brand || "";
   // La foto se sirve desde el dominio propio; si todavía no se publicó
   // (recién subida), cae a la URL de GitHub.
-  const compLocal = localAsset(row.comprobante);
+  // Comprobantes nuevos: en una carpeta privada de Drive ("drive:<id>"); la foto
+  // se pide al backend con el token del CRM. Los viejos (URL) se muestran igual.
+  const compDrive = /^drive:([\w-]+)$/.exec(String(row.comprobante ?? "").trim())?.[1] ?? "";
+  const compLink = compDrive ? `https://drive.google.com/file/d/${compDrive}/view` : row.comprobante;
+  const [compFoto, setCompFoto] = useState("");
+  const [compCargando, setCompCargando] = useState(false);
+  const [compError, setCompError] = useState("");
+  const verComprobante = async () => {
+    setCompError("");
+    if (!compDrive || compFoto) {
+      setFoto(true);
+      return;
+    }
+    setCompCargando(true);
+    const r = await api<string>("comprobante_ver", { id: String(row.id) }, 30000);
+    setCompCargando(false);
+    if (r && r.ok !== false && typeof r.data === "string") {
+      setCompFoto(r.data);
+      setFoto(true);
+    } else {
+      setCompError(String(r?.error || "No se pudo abrir el comprobante"));
+    }
+  };
+  const compLocal = compDrive ? compFoto : localAsset(row.comprobante);
   const email = (row.notas || "").match(/Email:\s*([^\s|]+)/i)?.[1] || "";
   const esTransfer = (row.pago || "").toLowerCase().includes("transfer");
 
@@ -892,13 +915,15 @@ function DetailSheet({ row, onClose, onEdit }: { row: Row; onClose: () => void; 
                 <>
                   <button
                     type="button"
-                    onClick={() => setFoto(true)}
+                    onClick={verComprobante}
+                    disabled={compCargando}
                     className="btn btn-secondary btn-md w-full font-bold"
                   >
-                    📷 Ver foto del comprobante
+                    {compCargando ? "Abriendo…" : "📷 Ver foto del comprobante"}
                   </button>
+                  {compError && <p className="mt-2 text-xs font-semibold text-sale">{compError}</p>}
                   <a
-                    href={row.comprobante}
+                    href={compLink}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="mt-2 block text-center text-xs font-semibold text-primary underline"
@@ -933,7 +958,7 @@ function DetailSheet({ row, onClose, onEdit }: { row: Row; onClose: () => void; 
             src={compLocal}
             alt="Comprobante"
             onError={(e) => {
-              if (e.currentTarget.src !== row.comprobante) e.currentTarget.src = row.comprobante;
+              if (!compDrive && e.currentTarget.src !== row.comprobante) e.currentTarget.src = row.comprobante;
             }}
             className="max-h-[92vh] max-w-full rounded-lg object-contain"
           />

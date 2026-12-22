@@ -143,7 +143,7 @@ const items = (arr) => JSON.stringify(arr);
 
 /* --------------------------------- Pruebas -------------------------------- */
 console.log("Versión y lecturas");
-check("version v29", call({ action: "version" }).version === "v29");
+check("version v30", call({ action: "version" }).version === "v30");
 const l1 = call({ action: "productos_list" });
 check("productos_list público sin costos", l1.ok && l1.data.length === 5 && !("costo" in l1.data[0]));
 const hitsAntes = cacheHits;
@@ -260,6 +260,31 @@ check("verificarPlanilla informa producción", /PRODUCCIÓN|copia/.test(ctx.veri
 console.log("Comprobante, registro y fórmulas");
 check("comprobante no JPEG → rechazo", /JPEG/.test(call({ action: "subir_comprobante" }, { pedido: "ped1791900000007", data: "PHNjcmlwdD4=" }).error));
 check("comprobante de pedido no transferencia → rechazo", /no es por transferencia/.test(call({ action: "subir_comprobante" }, { pedido: "ped1791900000007", data: "/9j/AAAA" }).error));
+{
+  // v30: el comprobante va a una carpeta PRIVADA de Drive (nunca al repo/web).
+  const kP = ctx.__keysOf("Pedidos");
+  const fila = book.sheets.Pedidos.rows.find((r) => r[kP.indexOf("id")] === "ped1791900000007");
+  const pagoAntes = fila[kP.indexOf("pago")], estAntes = fila[kP.indexOf("estado")], cobAntes = fila[kP.indexOf("cobrado")], compAntes = fila[kP.indexOf("comprobante")];
+  fila[kP.indexOf("pago")] = "Transferencia"; fila[kP.indexOf("estado")] = "pendiente"; fila[kP.indexOf("cobrado")] = "";
+  const driveOrig0 = ctx.DriveApp, fetchOrig0 = ctx.UrlFetchApp.fetch, b64Orig = ctx.Utilities.base64Decode, blobOrig = ctx.Utilities.newBlob;
+  const guardados = [], fetches = [];
+  ctx.Utilities.base64Decode = (b) => Array.from(Buffer.from(b, "base64"));
+  ctx.Utilities.newBlob = (bytes, tipo, nombre) => ({ bytes, tipo, nombre, getBytes: () => bytes });
+  ctx.UrlFetchApp.fetch = (u) => { fetches.push(u); return { getResponseCode: () => 500, getContentText: () => "" }; };
+  ctx.DriveApp = {
+    getFolderById: () => { throw new Error("no"); },
+    getFoldersByName: () => ({ hasNext: () => false }),
+    createFolder: () => ({ getId: () => "CarpComp", createFile: (bl) => { guardados.push(bl); return { getId: () => "FileComp1" }; } }),
+    getFileById: (id) => ({ getBlob: () => ({ getBytes: () => (id === "FileComp1" ? guardados[0].bytes : []) }) }),
+  };
+  r = call({ action: "subir_comprobante" }, { pedido: "ped1791900000007", data: "/9j/AAAA" });
+  check("comprobante: se guarda en Drive privado, no en GitHub", r.ok && guardados.length === 1 && !fetches.some((u) => /github/.test(u)) && fila[kP.indexOf("comprobante")] === "drive:FileComp1", { r, fetches, comp: fila[kP.indexOf("comprobante")] });
+  check("comprobante_ver sin token: auth", call({ action: "comprobante_ver", id: "ped1791900000007" }).error === "auth");
+  r = call({ action: "comprobante_ver", id: "ped1791900000007", token: ctx.crearToken().token });
+  check("comprobante_ver con token: devuelve la foto", r.ok && /^data:image\/jpeg;base64,./.test(r.data) && /drive\.google\.com\/file\/d\/FileComp1/.test(r.drive), r);
+  ctx.DriveApp = driveOrig0; ctx.UrlFetchApp.fetch = fetchOrig0; ctx.Utilities.base64Decode = b64Orig; ctx.Utilities.newBlob = blobOrig;
+  fila[kP.indexOf("pago")] = pagoAntes; fila[kP.indexOf("estado")] = estAntes; fila[kP.indexOf("cobrado")] = cobAntes; fila[kP.indexOf("comprobante")] = compAntes;
+}
 check("registro con email inválido → rechazo", /Email inválido/.test(call({ action: "registrar", data: JSON.stringify({ email: "no-es-email", password: "123456" }) }).error));
 const nCli = book.sheets.Clientes.rows.length;
 r = call({ action: "registrar", data: JSON.stringify({ nombre: "Juan Perez", email: "otro@test.com", password: "123456" }) });
