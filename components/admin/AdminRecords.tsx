@@ -912,7 +912,7 @@ function DetailSheet({ row, onClose, onEdit }: { row: Row; onClose: () => void; 
                       {it.v && (
                         <>
                           {" · "}
-                          <b className="font-bold">{it.v}</b>
+                          <b className="font-bold">{String(it.v)}</b>
                         </>
                       )}
                       {it.cv && (
@@ -920,7 +920,7 @@ function DetailSheet({ row, onClose, onEdit }: { row: Row; onClose: () => void; 
                           {Object.entries(it.cv).map(([n, v], k) => (
                             <span key={n}>
                               {k > 0 && " · "}
-                              {n}: <b className="font-bold text-ink">{v}</b>
+                              {n}: <b className="font-bold text-ink">{String(v)}</b>
                             </span>
                           ))}
                         </span>
