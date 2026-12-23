@@ -852,6 +852,7 @@ function DetailSheet({ row, onClose, onEdit }: { row: Row; onClose: () => void; 
             <DetailLine k="Teléfono" v={row.telefono} />
             {email && <DetailLine k="Email" v={email} />}
             <DetailLine k="Fecha" v={row.fecha} />
+            {row.conocio && <DetailLine k="Cómo nos conoció" v={row.conocio} />}
           </DetailBox>
 
           <DetailBox title="Pago y envío">

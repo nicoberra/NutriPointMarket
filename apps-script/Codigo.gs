@@ -18,7 +18,7 @@
  * ============================================================================ */
 
 var SHEET_ID = "12paAzW6OcSgYv4u6L7QVI4tpvrEx1yqnujW0OjcieMc";
-var API_VERSION = "v30"; // v30: comprobantes de transferencia en una carpeta PRIVADA de Drive (antes quedaban públicos en el repo/web) + comprobante_ver solo para el CRM // v29: contador de visitas propio (pestaña Visitas: por día y fuente, sin datos personales) + oficina_estadisticas (visitas y ventas por día para la oficina) // v28: códigos promocionales generales (pestaña Promos: % o $, compra mínima, vencimiento, máximo de usos y uno por cliente) // v27: arreglos de stock silenciosos (sabor fijo de combo, cantidad sin seguimiento, pedidos del CRM sin pasarse del stock, compras por diferencia, productos renombrados, MP vencidos y reintegros, fechas del Club/cupones) // v26: chat con el Director de la oficina desde CRM > Redes // v25: calendario de Redes por mes + lectura de productos y ventas (sin datos de clientes) para la oficina // v24: análisis de precio por producto (bajo/medio/alto con fuentes) visible solo en el CRM // v23: sección Redes del CRM (subir historias, posteos y reels al Drive de la oficina y aprobar lo que espera el OK) // v22: guardar un producto desde el CRM ya no pisa el stock si cambió mientras se editaba // v21: aviso al celular cuando un producto publicado en App del Barrio se queda sin stock o vuelve a tener // v20: compradores web a Clientes + avisos al celular por cada compra web // v19: un pedido marcado "no cobrado" no suma sello del Club // v18: caja (saldo inicial por medio de pago para "Plata disponible") // v17: regalo con cupón (pestaña Leads, cupón único validado en el servidor) // v16: Club de sellos (premio en la N-ésima compra, descuento aplicado y validado en el servidor) // v15: venta por caja o por unidad (Unidades por caja + Precio caja) // v14: un producto puede estar en varias categorías ("A | B") // v13: compras pendientes (se revisan y se suman al stock después) // v12: lectura de compras con Claude Haiku 5.5 (el más barato) // v11: las compras leen fotos, archivos y texto con Claude // v10: las compras crean los productos nuevos // v9: las compras suman stock // v8: envío gratis desde $120.000 // v7: compras de mercadería (pestaña Compras) // v6: límite contra abuso, campo trampa y bloqueo de login // v3: validación de pedidos, bloqueo, caché y registro de errores
+var API_VERSION = "v31"; // v31: «¿Cómo nos conociste?» en la primera compra (Pedidos.conocio) // v30: comprobantes de transferencia en una carpeta PRIVADA de Drive (antes quedaban públicos en el repo/web) + comprobante_ver solo para el CRM // v29: contador de visitas propio (pestaña Visitas: por día y fuente, sin datos personales) + oficina_estadisticas (visitas y ventas por día para la oficina) // v28: códigos promocionales generales (pestaña Promos: % o $, compra mínima, vencimiento, máximo de usos y uno por cliente) // v27: arreglos de stock silenciosos (sabor fijo de combo, cantidad sin seguimiento, pedidos del CRM sin pasarse del stock, compras por diferencia, productos renombrados, MP vencidos y reintegros, fechas del Club/cupones) // v26: chat con el Director de la oficina desde CRM > Redes // v25: calendario de Redes por mes + lectura de productos y ventas (sin datos de clientes) para la oficina // v24: análisis de precio por producto (bajo/medio/alto con fuentes) visible solo en el CRM // v23: sección Redes del CRM (subir historias, posteos y reels al Drive de la oficina y aprobar lo que espera el OK) // v22: guardar un producto desde el CRM ya no pisa el stock si cambió mientras se editaba // v21: aviso al celular cuando un producto publicado en App del Barrio se queda sin stock o vuelve a tener // v20: compradores web a Clientes + avisos al celular por cada compra web // v19: un pedido marcado "no cobrado" no suma sello del Club // v18: caja (saldo inicial por medio de pago para "Plata disponible") // v17: regalo con cupón (pestaña Leads, cupón único validado en el servidor) // v16: Club de sellos (premio en la N-ésima compra, descuento aplicado y validado en el servidor) // v15: venta por caja o por unidad (Unidades por caja + Precio caja) // v14: un producto puede estar en varias categorías ("A | B") // v13: compras pendientes (se revisan y se suman al stock después) // v12: lectura de compras con Claude Haiku 5.5 (el más barato) // v11: las compras leen fotos, archivos y texto con Claude // v10: las compras crean los productos nuevos // v9: las compras suman stock // v8: envío gratis desde $120.000 // v7: compras de mercadería (pestaña Compras) // v6: límite contra abuso, campo trampa y bloqueo de login // v3: validación de pedidos, bloqueo, caché y registro de errores
 
 // Repo de GitHub donde se guardan las fotos de productos (en public/productos/).
 // El token NO va acá: se guarda en Propiedades del script como GITHUB_TOKEN.
@@ -125,6 +125,7 @@ var TABLES = {
       ["email", "Email"], // email del cliente (la web lo manda; sirve para el Club de sellos)
       ["club", "Club"], // "premio $X" cuando este pedido usó el premio del Club de sellos
       ["cupon", "Cupón"], // "SUPLE-XXXXXX $X" cuando este pedido usó un cupón del regalo
+      ["conocio", "Cómo nos conoció"], // primera compra: lo elige el cliente; después se copia de su primer pedido
     ],
     idField: "id",
   },
@@ -498,6 +499,8 @@ function ejecutar(action, p, e, esAdmin) {
         // email ni teléfono devuelve solo la configuración (premio y meta).
         var ce = clubEstado(p.email, p.telefono);
         delete ce.liberados;
+        // Para el checkout: si ya compró, no se le pregunta «¿Cómo nos conociste?».
+        ce.yaCompro = conocioDeCliente(p.email, p.telefono).compro;
         out = { ok: true, data: ce };
         break;
       case "club_resumen":
@@ -1177,6 +1180,15 @@ function validarAltaPublica(tab, obj) {
   if (Math.abs(enviado - total) > 1 && !(descClub > 0 && Math.abs(enviado - (total + descClub)) <= 1)) {
     throw new Error("Los precios se actualizaron. Recargá la página y volvé a confirmar el pedido.");
   }
+  // «¿Cómo nos conociste?»: obligatorio en la primera compra. Si ya compró
+  // antes (mismo email o celular), se usa lo que respondió la primera vez.
+  var prev = conocioDeCliente(limpio.email, limpio.telefono);
+  if (prev.compro) {
+    limpio.conocio = prev.conocio;
+  } else {
+    limpio.conocio = normalizarConocio(obj.conocio);
+    if (!limpio.conocio) throw new Error("Contanos cómo nos conociste para confirmar el pedido (si no ves la pregunta, recargá la página).");
+  }
   limpio.monto = total;
   limpio.club = descClub > 0 ? "premio $" + descClub : "";
   limpio.cupon = descCupon > 0 ? codigoCupon + " $" + descCupon : "";
@@ -1323,7 +1335,7 @@ function borrarCacheCatalogo() {
 // Anota el error en la pestaña "Errores" (se crea sola). Sin datos sensibles:
 // solo acción, mensaje, pestaña e id. Nunca debe romper la respuesta.
 // Mensajes que son avisos normales al cliente (no fallas del sistema).
-var ERRORES_ESPERADOS = /inválid|Sin stock|Solo quedan|precios se actualizaron|no disponible|ya existe|no encontrado|Faltan|Falta el|Demasiad|Cantidad|no es por|ya está|demasiado grande|JPEG|sin precio|no tiene productos|Ya existe una cuenta|Contraseña|al menos 6/i;
+var ERRORES_ESPERADOS = /inválid|Sin stock|Solo quedan|precios se actualizaron|no disponible|ya existe|no encontrado|Faltan|Falta el|Demasiad|Cantidad|no es por|ya está|demasiado grande|JPEG|sin precio|no tiene productos|Ya existe una cuenta|Contraseña|al menos 6|cómo nos conociste/i;
 
 function registrarError(action, err, p, grave) {
   var txt0 = String(err && err.message ? err.message : err);
@@ -1508,6 +1520,48 @@ function premioUsado(row, keys) {
 }
 
 // Email del pedido: columna Email o, en pedidos viejos, "Email: x" en las notas.
+// ¿Este cliente (email o celular) ya tiene pedidos? Devuelve la respuesta de
+// «¿Cómo nos conociste?» de su primer pedido que la tenga ("" si es de antes).
+// Los pedidos cancelados no cuentan como compra.
+function conocioDeCliente(email, telefono) {
+  var em = low(email), tel = telefonoClave(telefono);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) em = "";
+  var res = { compro: false, conocio: "" };
+  if (!em && !tel) return res;
+  var keys = keysOf("Pedidos");
+  var data = sheetFor("Pedidos").getDataRange().getValues();
+  var iTel = keys.indexOf("telefono"), iEst = keys.indexOf("estado"), iCon = keys.indexOf("conocio"), iFecha = keys.indexOf("fecha");
+  var primera = "";
+  for (var r = 1; r < data.length; r++) {
+    var row = data[r];
+    var mismo = (em && emailDePedido(row, keys) === em) || (tel && telefonoClave(row[iTel]) === tel);
+    if (!mismo || /cancel/i.test(String(row[iEst] || ""))) continue;
+    res.compro = true;
+    var c = String(row[iCon] || "").trim();
+    var f = fechaTxt(row[iFecha]);
+    if (c && (!res.conocio || f < primera)) { res.conocio = c; primera = f; }
+  }
+  return res;
+}
+
+var CONOCIO_REDES = ["Instagram", "TikTok", "YouTube"];
+// Acepta solo: "Redes sociales - Instagram|TikTok|YouTube", "Redes sociales - Otra: …",
+// "Conocidos" u "Otros: …". Cualquier otra cosa → "" (pedido rechazado).
+function normalizarConocio(v) {
+  var t = String(v == null ? "" : v).replace(/[\r\n\t]+/g, " ").trim();
+  if (t === "Conocidos") return t;
+  var m = /^Redes sociales - (.+)$/.exec(t);
+  if (m) {
+    if (CONOCIO_REDES.indexOf(m[1]) >= 0) return t;
+    var o = /^Otra: (.+)$/.exec(m[1]);
+    var red = o ? o[1].trim().slice(0, 60) : "";
+    return red ? "Redes sociales - Otra: " + red : "";
+  }
+  var x = /^Otros: (.+)$/.exec(t);
+  var txt = x ? x[1].trim().slice(0, 100) : "";
+  return txt ? "Otros: " + txt : "";
+}
+
 function emailDePedido(row, keys) {
   var e = low(row[keys.indexOf("email")]);
   if (!e) {

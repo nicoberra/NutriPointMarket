@@ -44,6 +44,7 @@ export function AdminDashboard({ onGo, onProducto, onToast }: {
     mesProf: 0,
     semRev: 0,
     semProf: 0,
+    canales: [] as Canal[],
   });
 
   useEffect(() => {
@@ -62,6 +63,7 @@ export function AdminDashboard({ onGo, onProducto, onToast }: {
           mesProf = 0,
           semRev = 0,
           semProf = 0;
+        const porCanal = new Map<string, Canal>();
 
         for (const r of pedidos) {
           const amount = num(r.monto);
@@ -77,6 +79,15 @@ export function AdminDashboard({ onGo, onProducto, onToast }: {
           if (esWeb && esTransfer && !pagado && !String(r.comprobante ?? "").trim()) sinComprobante++;
 
           // Solo ventas reales (no MP sin pagar / vencidos / pago a revisar); el envío no es ganancia.
+          // «¿Cómo nos conociste?»: ventas web por canal (pedidos de antes = sin dato).
+          if (esWeb && amount > 0 && cuentaComoVenta(r)) {
+            const nombre = canalDe(String(r.conocio ?? ""));
+            const c = porCanal.get(nombre) ?? { nombre, ventas: 0, monto: 0 };
+            c.ventas++;
+            c.monto += amount;
+            porCanal.set(nombre, c);
+          }
+
           if (amount > 0 && date && cuentaComoVenta(r)) {
             const prof = cost > 0 ? amount - num(r.montoEnvio) - cost : 0;
             if (date.getFullYear() * 12 + date.getMonth() === mk) {
@@ -100,6 +111,7 @@ export function AdminDashboard({ onGo, onProducto, onToast }: {
           mesProf,
           semRev,
           semProf,
+          canales: Array.from(porCanal.values()).sort((a, b) => b.ventas - a.ventas || b.monto - a.monto),
         });
     };
     const run = () => {
@@ -276,6 +288,29 @@ export function AdminDashboard({ onGo, onProducto, onToast }: {
         </div>
       </section>
 
+      {/* ¿Cómo nos conocieron? (ventas de la web por canal) */}
+      {m.canales.some((c) => c.nombre !== SIN_DATO) && (
+        <section>
+          <h2 className="mb-2 text-sm font-bold text-ink">¿Cómo nos conocieron?</h2>
+          <div className="overflow-hidden rounded-xl border border-line bg-white">
+            {m.canales.map((c) => {
+              const total = m.canales.reduce((t, x) => t + x.ventas, 0) || 1;
+              return (
+                <div key={c.nombre} className="flex items-center gap-3 border-b border-line px-4 py-2.5 text-sm last:border-0">
+                  <span className={`flex-1 ${c.nombre === SIN_DATO ? "text-muted" : "font-semibold text-ink"}`}>{c.nombre}</span>
+                  <span className="tabular-nums text-muted">{Math.round((c.ventas / total) * 100)}%</span>
+                  <span className="w-20 text-right tabular-nums font-semibold text-ink">
+                    {c.ventas} {c.ventas === 1 ? "venta" : "ventas"}
+                  </span>
+                  <span className="w-24 text-right tabular-nums text-muted">{formatPrice(c.monto)}</span>
+                </div>
+              );
+            })}
+          </div>
+          <p className="mt-1.5 text-xs text-muted">Ventas de la web desde siempre. «{SIN_DATO}»: compras de antes de la pregunta.</p>
+        </section>
+      )}
+
       {sinFoto.length === 0 && sinStock.length === 0 && (
         <p className="rounded-xl border border-dashed border-line bg-white py-4 text-center text-sm text-muted">
           Todo en orden: todos los productos tienen foto y stock 👍
@@ -283,6 +318,22 @@ export function AdminDashboard({ onGo, onProducto, onToast }: {
       )}
     </div>
   );
+}
+
+type Canal = { nombre: string; ventas: number; monto: number };
+const SIN_DATO = "Sin dato";
+// "Redes sociales - Instagram" → "Instagram"; "Redes sociales - Otra: Facebook" →
+// "Otra red social"; "Otros: …" → "Otros" (el detalle se ve en cada pedido).
+function canalDe(v: string): string {
+  const t = v.trim();
+  if (!t) return SIN_DATO;
+  const m = /^Redes sociales - (.+)$/.exec(t);
+  if (m) {
+    const o = /^Otra: (.+)$/.exec(m[1]);
+    return o ? "Otra red social" : m[1];
+  }
+  if (t.startsWith("Otros")) return "Otros";
+  return t;
 }
 
 function Mini({

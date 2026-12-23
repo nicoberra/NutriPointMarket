@@ -709,6 +709,8 @@ export interface OrderInput {
   cupon?: string;
   /** Campo trampa (vacío si lo envía una persona). */
   hp?: string;
+  /** «¿Cómo nos conociste?» (solo en la primera compra; si ya compró, el servidor usa la primera respuesta). */
+  conocio?: string;
 }
 
 /** Aprueba el pago de un pedido en el CRM: descuenta el stock y lo marca pagado. */
@@ -751,6 +753,7 @@ export async function createOrder(o: OrderInput): Promise<{ monto: number; premi
       items: o.items ?? "",
       cupon: o.cupon ?? "",
       hp_sm: o.hp ?? "",
+      conocio: o.conocio ?? "",
       descontado: "no",
     }),
   }, 18000)) as ApiResult<{ monto?: unknown; club?: unknown; cupon?: unknown }>;
@@ -880,6 +883,8 @@ export interface ClubEstado {
   premios: number;
   /** true = la próxima compra lleva el premio. */
   premioDisponible: boolean;
+  /** true = ese email o celular ya compró antes (no se pregunta «¿Cómo nos conociste?»). */
+  yaCompro: boolean;
 }
 
 export interface ClubConfig {
@@ -909,6 +914,7 @@ function toClubEstado(d: Record<string, unknown> | undefined): ClubEstado | null
     sellos: toNum(d.sellos),
     premios: toNum(d.premios),
     premioDisponible: d.premioDisponible === true,
+    yaCompro: d.yaCompro === true,
   };
 }
 

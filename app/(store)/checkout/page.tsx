@@ -42,6 +42,13 @@ export default function CheckoutPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [compUp, setCompUp] = useState<"idle" | "up" | "done">("idle");
+  // «¿Cómo nos conociste?»: solo en la primera compra (el servidor lo exige si
+  // no reconoce el email ni el celular; si ya compró, usa la primera respuesta).
+  const [conocio, setConocio] = useState<"" | "Redes sociales" | "Conocidos" | "Otros">("");
+  const [red, setRed] = useState("");
+  const [redOtra, setRedOtra] = useState("");
+  const [otrosTxt, setOtrosTxt] = useState("");
+  const [forzarConocio, setForzarConocio] = useState(false);
   // Club de sellos: estado del cliente según el email / WhatsApp que escribe.
   // Sin identificar, el servidor devuelve solo la configuración (premio y meta).
   const [club, setClub] = useState<ClubEstado | null>(null);
@@ -200,6 +207,23 @@ export default function CheckoutPage() {
       );
       return;
     }
+    const preguntarConocio = forzarConocio || !club?.yaCompro;
+    const conocioTxt = !preguntarConocio
+      ? ""
+      : conocio === "Conocidos"
+        ? "Conocidos"
+        : conocio === "Otros"
+          ? otrosTxt.trim() && `Otros: ${otrosTxt.trim()}`
+          : conocio === "Redes sociales"
+            ? red === "Otra"
+              ? redOtra.trim() && `Redes sociales - Otra: ${redOtra.trim()}`
+              : red && `Redes sociales - ${red}`
+            : "";
+    if (preguntarConocio && !conocioTxt) {
+      setError("Contanos cómo nos conociste para confirmar el pedido.");
+      document.getElementById("como-nos-conociste")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
     // El medio sale del estado que se ve en pantalla (antes, al recargar, el
     // navegador podía dejar marcado otro y el pedido salía con otro precio).
     const metodo = method;
@@ -286,6 +310,7 @@ export default function CheckoutPage() {
         // (el servidor rechazaría el pedido entero).
         cupon: descCup > 0 ? cupon?.codigo ?? "" : "",
         hp: String(fd.get(CAMPO_TRAMPA) || ""),
+        conocio: conocioTxt,
       });
       // El cupón ya quedó usado en este pedido: se borra de este navegador. Con
       // Mercado Pago recién cuando se paga (si vuelve a reintentar, lo conserva).
@@ -327,6 +352,8 @@ export default function CheckoutPage() {
         guardarCupon(null);
         setCupon(null);
       }
+      // No reconoció al cliente como comprador anterior: se muestra la pregunta.
+      if (/c[oó]mo nos conociste/i.test(msg)) setForzarConocio(true);
       setError(msg || "No se pudo confirmar el pedido. Revisá tu conexión e intentá de nuevo.");
       setLoading(false);
     }
@@ -514,6 +541,66 @@ export default function CheckoutPage() {
                 <Field name="telefono" label="WhatsApp" type="tel" required onChange={setTelClub} />
                 <Field name="dni" label="DNI" />
               </div>
+              {(forzarConocio || !club?.yaCompro) && (
+                <div id="como-nos-conociste" className="mt-5 border-t border-line pt-4">
+                  <p className="mb-2 text-sm font-semibold text-ink">
+                    ¿Cómo nos conociste? <span className="text-sale">*</span>
+                  </p>
+                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="¿Cómo nos conociste?">
+                    {(["Redes sociales", "Conocidos", "Otros"] as const).map((op) => (
+                      <label
+                        key={op}
+                        className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm hover:border-accent ${
+                          conocio === op ? "border-accent bg-accent/5 font-semibold" : "border-line"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="conocio"
+                          value={op}
+                          required
+                          checked={conocio === op}
+                          onChange={() => setConocio(op)}
+                          className="h-4 w-4 accent-[rgb(var(--color-accent))]"
+                        />
+                        {op}
+                      </label>
+                    ))}
+                  </div>
+                  {conocio === "Redes sociales" && (
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                      <label className="block">
+                        <span className="mb-1.5 block text-sm font-semibold text-ink">
+                          ¿Cuál? <span className="text-sale">*</span>
+                        </span>
+                        <select required value={red} onChange={(e) => setRed(e.target.value)} className="input h-11">
+                          <option value="">Elegí una</option>
+                          <option>Instagram</option>
+                          <option>TikTok</option>
+                          <option>YouTube</option>
+                          <option value="Otra">Otra</option>
+                        </select>
+                      </label>
+                      {red === "Otra" && (
+                        <label className="block">
+                          <span className="mb-1.5 block text-sm font-semibold text-ink">
+                            ¿Cuál red? <span className="text-sale">*</span>
+                          </span>
+                          <input required maxLength={60} value={redOtra} onChange={(e) => setRedOtra(e.target.value)} placeholder="Ej.: Facebook" className="input h-11" />
+                        </label>
+                      )}
+                    </div>
+                  )}
+                  {conocio === "Otros" && (
+                    <label className="mt-3 block">
+                      <span className="mb-1.5 block text-sm font-semibold text-ink">
+                        Contanos cómo <span className="text-sale">*</span>
+                      </span>
+                      <input required maxLength={100} value={otrosTxt} onChange={(e) => setOtrosTxt(e.target.value)} placeholder="Ej.: Lo vi en Google" className="input h-11" />
+                    </label>
+                  )}
+                </div>
+              )}
             </fieldset>
 
             <fieldset className="rounded-xl border border-line bg-white p-5">

@@ -138,12 +138,13 @@ const pedidos = () => book.sheets.Pedidos.rows.slice(1);
 const precioWeb = (b) => Math.round(b / 0.9 / 100) * 100;
 let ok = 0, fail = 0;
 const check = (name, cond, extra) => { if (cond) { ok++; console.log("  OK  ", name); } else { fail++; console.log("  FALLA", name, extra !== undefined ? JSON.stringify(extra) : ""); } };
-const addPedido = (o) => call({ action: "add", tab: "Pedidos", data: JSON.stringify(o) });
+// Las altas de la web llevan «¿Cómo nos conociste?» (obligatorio en la primera compra).
+const addPedido = (o) => call({ action: "add", tab: "Pedidos", data: JSON.stringify("conocio" in o ? o : { ...o, conocio: "Conocidos" }) });
 const items = (arr) => JSON.stringify(arr);
 
 /* --------------------------------- Pruebas -------------------------------- */
 console.log("Versión y lecturas");
-check("version v30", call({ action: "version" }).version === "v30");
+check("version v31", call({ action: "version" }).version === "v31");
 const l1 = call({ action: "productos_list" });
 check("productos_list público sin costos", l1.ok && l1.data.length === 5 && !("costo" in l1.data[0]));
 const hitsAntes = cacheHits;
@@ -168,6 +169,31 @@ check("sin stock (stock = no)", /Sin stock: Shaker/.test(addPedido({ id: "ped179
 check("más que la cantidad", /Solo quedan 2 unidades de CREATINA/.test(addPedido({ id: "ped1791900000005", cliente: "A", monto: 99000, pago: "Efectivo", items: items([{ n: "CREATINA MONOHIDRATO  300 gr", q: 3 }]) }).error));
 check("más que la variante", /Solo quedan 2 de WHEY.*Chocolate/.test(addPedido({ id: "ped1791900000006", cliente: "A", monto: 135000, pago: "Efectivo", items: items([{ n: "WHEY PROTEIN TRUE MADE 1kg", v: "Chocolate", q: 3 }]) }).error));
 check("cantidad no cargada y stock sí → se acepta", addPedido({ id: "ped1791900000007", cliente: "A", monto: 2000, pago: "Efectivo", items: items([{ n: "Tape", q: 2 }]) }).ok === true);
+{
+  console.log("¿Cómo nos conociste? (v31)");
+  const kC = ctx.__keysOf("Pedidos");
+  const conocioDe = (id) => book.sheets.Pedidos.rows.find((x) => x[kC.indexOf("id")] === id)?.[kC.indexOf("conocio")];
+  const base = { cliente: "Nueva", monto: 1000, pago: "Efectivo", items: items([{ n: "Tape", q: 1 }]) };
+  let rr = addPedido({ ...base, id: "ped1791900009901", email: "nueva@x.com", telefono: "1199990001", conocio: "" });
+  check("primera compra sin respuesta → rechazo", /cómo nos conociste/i.test(rr.error || ""), rr);
+  rr = addPedido({ ...base, id: "ped1791900009902", email: "nueva@x.com", telefono: "1199990001", conocio: "Por la tele" });
+  check("respuesta inventada → rechazo", /cómo nos conociste/i.test(rr.error || ""), rr);
+  rr = addPedido({ ...base, id: "ped1791900009903", email: "nueva@x.com", telefono: "1199990001", conocio: "Otros: " });
+  check("«Otros» sin texto → rechazo", /cómo nos conociste/i.test(rr.error || ""), rr);
+  check("club: cliente nuevo → yaCompro false", call({ action: "club", email: "nueva@x.com", telefono: "1199990001" }).data.yaCompro === false);
+  rr = addPedido({ ...base, id: "ped1791900009904", email: "Nueva@X.com", telefono: "1199990001", conocio: "Redes sociales - TikTok" });
+  check("primera compra con TikTok → se guarda", rr.ok && conocioDe("ped1791900009904") === "Redes sociales - TikTok", rr);
+  check("club: ya compró (por email) → yaCompro true", call({ action: "club", email: "nueva@x.com" }).data.yaCompro === true);
+  check("club: ya compró (por celular +54 9) → yaCompro true", call({ action: "club", telefono: "+54 9 11 9999-0001" }).data.yaCompro === true);
+  rr = addPedido({ ...base, id: "ped1791900009905", email: "otro@x.com", telefono: "11 9999 0001", conocio: "" });
+  check("segunda compra (mismo celular) sin preguntar → usa la primera", rr.ok && conocioDe("ped1791900009905") === "Redes sociales - TikTok", rr);
+  rr = addPedido({ ...base, id: "ped1791900009906", email: "nueva@x.com", telefono: "1199990001", conocio: "Conocidos" });
+  check("segunda compra: aunque mande otra respuesta, queda la primera", rr.ok && conocioDe("ped1791900009906") === "Redes sociales - TikTok", rr);
+  rr = addPedido({ ...base, id: "ped1791900009907", email: "otra@x.com", telefono: "1199990002", conocio: "Redes sociales - Otra: Facebook" });
+  check("«Otra» red con texto → se guarda", rr.ok && conocioDe("ped1791900009907") === "Redes sociales - Otra: Facebook", rr);
+  rr = addPedido({ ...base, id: "ped1791900009908", email: "tres@x.com", telefono: "1199990003", conocio: "Otros: =HYPERLINK(1)\nvi un cartel" });
+  check("«Otros» con texto → se guarda en una línea", rr.ok && /^Otros: =HYPERLINK\(1\) vi un cartel$/.test(conocioDe("ped1791900009908")), conocioDe("ped1791900009908"));
+}
 
 console.log("Pedido válido + reintento");
 const okItems = items([{ n: "WHEY PROTEIN TRUE MADE 1kg", v: "Vainilla", q: 2 }]);
