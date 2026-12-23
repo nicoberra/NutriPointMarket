@@ -87,6 +87,7 @@ const PEDIDOS_CFG: RecordsConfig = {
     const m = String(r.fecha || "").match(/^\d{4}-(\d{2})-(\d{2})/);
     return [m ? `${m[2]}/${m[1]}` : "", r.detalle, r.pago].filter(Boolean).join(" · ");
   },
+  variantesEnNegrita: true,
   searchable: true,
   searchPlaceholder: "Buscar por cliente o producto…",
   estado: true,

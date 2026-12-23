@@ -10,6 +10,33 @@ import { peekTable, fetchTable, ensureTable, subscribeTable, patchTable } from "
 import { useProducts } from "@/context/ProductsContext";
 import { formatPrice } from "@/lib/format";
 import { pedidoCobrado } from "@/lib/caja";
+
+// Línea de un pedido en la lista («1x Whey (Vainilla) | 1x Combo [Proteína: Chocolate]»):
+// el sabor o variante va en negrita para que resalte. Los corchetes sin «:» son la
+// presentación (ej. caja) y quedan como están.
+function conVariantesEnNegrita(texto: string) {
+  const out: React.ReactNode[] = [];
+  let ultimo = 0;
+  for (const m of Array.from(texto.matchAll(/\(([^()]+)\)|\[([^\]]+)\]/g))) {
+    const i = m.index ?? 0;
+    out.push(texto.slice(ultimo, i));
+    if (m[1] !== undefined) {
+      out.push("(", <b key={i} className="font-bold text-ink">{m[1]}</b>, ")");
+    } else if (m[2].includes(":")) {
+      out.push("[");
+      m[2].split(", ").forEach((par, k) => {
+        const dos = par.indexOf(": ");
+        if (k > 0) out.push(", ");
+        if (dos < 0) out.push(par);
+        else out.push(par.slice(0, dos + 2), <b key={`${i}-${k}`} className="font-bold text-ink">{par.slice(dos + 2)}</b>);
+      });
+      out.push("]");
+    } else out.push(m[0]);
+    ultimo = i + m[0].length;
+  }
+  out.push(texto.slice(ultimo));
+  return out;
+}
 import { EmptyState, ErrorState } from "@/components/Estados";
 import {
   CloseIcon,
@@ -44,6 +71,8 @@ export interface RecordsConfig {
   monto?: (r: Record<string, string>) => string;
   /** Parte de la línea secundaria que va en negrita (con un grupo de captura, ej. /(\d+ unidades)/) */
   destacar?: RegExp;
+  /** Pone en negrita el sabor/variante de cada producto en la línea secundaria («1x Whey (Vainilla)») */
+  variantesEnNegrita?: boolean;
   /** Muestra estado Pendiente/Entregado con toggle (para Pedidos) */
   estado?: boolean;
   /** Muestra botón "Aprobar pago" que descuenta stock (para Pedidos) */
@@ -578,7 +607,9 @@ export function AdminRecords({
                       {config.secondary(r) && " · "}
                     </>
                   )}
-                  {config.destacar
+                  {config.variantesEnNegrita
+                    ? conVariantesEnNegrita(config.secondary(r))
+                    : config.destacar
                     ? config.secondary(r)
                         .split(config.destacar)
                         .map((parte, k) => (k % 2 ? <b key={k} className="font-bold text-ink">{parte}</b> : parte))
@@ -878,12 +909,20 @@ function DetailSheet({ row, onClose, onEdit }: { row: Row; onClose: () => void; 
                         </span>
                       )}
                       {it.n}
-                      {it.v ? ` · ${it.v}` : ""}
+                      {it.v && (
+                        <>
+                          {" · "}
+                          <b className="font-bold">{it.v}</b>
+                        </>
+                      )}
                       {it.cv && (
                         <span className="block text-xs text-muted">
-                          {Object.entries(it.cv)
-                            .map(([n, v]) => `${n}: ${v}`)
-                            .join(" · ")}
+                          {Object.entries(it.cv).map(([n, v], k) => (
+                            <span key={n}>
+                              {k > 0 && " · "}
+                              {n}: <b className="font-bold text-ink">{v}</b>
+                            </span>
+                          ))}
                         </span>
                       )}
                     </li>
