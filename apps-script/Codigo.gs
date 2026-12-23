@@ -430,9 +430,12 @@ function ejecutar(action, p, e, esAdmin) {
         } else {
           var alta = validarAltaPublica(p.tab, parseData(p));
           // Reintento del mismo pedido (misma compra): no se duplica.
+          var fila = alta.__repetido ? null : addRow(p.tab, alta);
+          // A la tienda solo vuelve lo que usa: nunca datos copiados de pedidos
+          // anteriores del cliente (p. ej. «¿Cómo nos conociste?»).
           out = alta.__repetido
             ? { ok: true, data: { id: alta.id }, repetido: true }
-            : { ok: true, data: addRow(p.tab, alta) };
+            : { ok: true, data: p.tab === "Pedidos" ? { id: fila.id, monto: fila.monto, club: fila.club, cupon: fila.cupon } : fila };
           if (!alta.__repetido && p.tab === "Pedidos") {
             if (alta.cupon) marcarCuponUsado(String(alta.cupon).split(" ")[0], alta.id);
             (alta.__premiosLiberados || []).forEach(function (idL) { quitarDescuentoPedido(idL, "club", alta.id); });

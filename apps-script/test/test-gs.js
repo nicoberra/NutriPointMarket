@@ -187,6 +187,7 @@ check("cantidad no cargada y stock sí → se acepta", addPedido({ id: "ped17919
   check("club: ya compró (por celular +54 9) → yaCompro true", call({ action: "club", telefono: "+54 9 11 9999-0001" }).data.yaCompro === true);
   rr = addPedido({ ...base, id: "ped1791900009905", email: "otro@x.com", telefono: "11 9999 0001", conocio: "" });
   check("segunda compra (mismo celular) sin preguntar → usa la primera", rr.ok && conocioDe("ped1791900009905") === "Redes sociales - TikTok", rr);
+  check("la respuesta pública no devuelve el «conocio» copiado", rr.data && !("conocio" in rr.data) && !("telefono" in rr.data) && rr.data.id === "ped1791900009905", rr.data);
   rr = addPedido({ ...base, id: "ped1791900009906", email: "nueva@x.com", telefono: "1199990001", conocio: "Conocidos" });
   check("segunda compra: aunque mande otra respuesta, queda la primera", rr.ok && conocioDe("ped1791900009906") === "Redes sociales - TikTok", rr);
   rr = addPedido({ ...base, id: "ped1791900009907", email: "otra@x.com", telefono: "1199990002", conocio: "Redes sociales - Otra: Facebook" });
