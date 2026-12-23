@@ -600,7 +600,7 @@ export function AdminRecords({
                     </span>
                   )}
                 </p>
-                <p className="truncate text-xs text-muted">
+                <p className={`${config.variantesEnNegrita ? "line-clamp-2 break-words" : "truncate"} text-xs text-muted`}>
                   {config.monto?.(r) && (
                     <>
                       <span className="font-bold text-orange-600">{config.monto(r)}</span>
