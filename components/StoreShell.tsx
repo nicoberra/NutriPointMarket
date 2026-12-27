@@ -6,6 +6,7 @@ import { WhatsAppButton } from "@/components/WhatsAppButton";
 import { ToastHost } from "@/components/ToastHost";
 import { ClarityTag } from "@/components/ClarityTag";
 import { VisitaBeacon } from "@/components/VisitaBeacon";
+import { PestanaQueLlama } from "@/components/PestanaQueLlama";
 
 /** Armazón de la TIENDA (header, footer, carrito, WhatsApp, toasts). */
 export function StoreShell({ children }: { children: React.ReactNode }) {
@@ -20,6 +21,7 @@ export function StoreShell({ children }: { children: React.ReactNode }) {
       <ToastHost />
       <ClarityTag />
       <VisitaBeacon />
+      <PestanaQueLlama />
     </div>
   );
 }
