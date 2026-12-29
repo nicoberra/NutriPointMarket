@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { SITE, whatsappLink } from "@/lib/config";
 import { PageBanner } from "@/components/PageBanner";
@@ -169,14 +170,30 @@ export default function ContactoPage() {
             Cambios y devoluciones
           </h2>
           <div className="rounded-xl border border-line bg-white p-5 text-sm text-muted">
-            <p>
-              Solo aceptamos cambios o devoluciones si el pedido{" "}
-              <b className="text-ink">todavía no fue enviado</b>. Una vez que el pedido
-              fue despachado, no realizamos cambios ni devoluciones.
-            </p>
-            <p className="mt-2">
-              Si tu pedido aún no salió y necesitás modificarlo, escribinos lo antes
-              posible por WhatsApp y lo vemos.
+            <ul className="space-y-2">
+              <li>
+                <b className="text-ink">Antes del envío:</b> si tu pedido todavía no salió, escribinos por
+                WhatsApp y lo modificamos o lo cancelamos.
+              </li>
+              <li>
+                <b className="text-ink">Llegó dañado, vencido o no es lo que pediste:</b> avisanos dentro de los
+                10 días de recibido y lo cambiamos o te devolvemos el dinero.
+              </li>
+              <li>
+                <b className="text-ink">Te arrepentiste:</b> tenés 10 días desde que lo recibiste para devolverlo
+                cerrado, desde el{" "}
+                <Link href="/arrepentimiento/" className="font-semibold text-primary underline">
+                  Botón de arrepentimiento
+                </Link>
+                .
+              </li>
+            </ul>
+            <p className="mt-3">
+              Los productos abiertos o usados no se cambian, salvo por fallas de fabricación. El detalle está en{" "}
+              <Link href="/terminos/#cambios" className="font-semibold text-primary underline">
+                términos y condiciones
+              </Link>
+              .
             </p>
           </div>
         </div>
