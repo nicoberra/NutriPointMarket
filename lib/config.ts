@@ -196,6 +196,7 @@ export const FOOTER_NAV = [
 export const FOOTER_LEGAL = [
   { label: "Términos y condiciones", href: "/terminos/" },
   { label: "Política de privacidad", href: "/terminos/#privacidad" },
+  { label: "Botón de arrepentimiento", href: "/arrepentimiento/" },
   { label: "Defensa de las y los consumidores", href: "https://www.argentina.gob.ar/produccion/defensadelconsumidor/formulario" },
 ];
 

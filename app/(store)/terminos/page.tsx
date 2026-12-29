@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { SITE } from "@/lib/config";
 import { PageBanner } from "@/components/PageBanner";
 
@@ -82,11 +83,28 @@ export default function TerminosPage() {
           entrega son estimados y pueden variar.
         </p>
 
-        <H id="cambios">7. Cambios y devoluciones</H>
+        <H id="cambios">7. Cambios, devoluciones y arrepentimiento</H>
         <p className="mt-3">
-          Si un producto llega dañado o no es el que pediste, escribinos dentro de los 10 días de recibido y
-          lo cambiamos o te devolvemos el dinero. Por ser suplementos alimenticios, no se aceptan cambios de
-          productos abiertos o usados, salvo por fallas de fabricación.
+          <b>Antes del envío:</b> si tu pedido todavía no salió y querés cambiar algo o cancelarlo, escribinos
+          por WhatsApp y lo resolvemos.
+        </p>
+        <p className="mt-3">
+          <b>Producto dañado, vencido o equivocado:</b> escribinos dentro de los 10 días de recibido y lo
+          cambiamos o te devolvemos el dinero, con el envío a nuestro cargo. Lo mismo si tiene una falla de
+          fabricación, aunque esté abierto.
+        </p>
+        <p className="mt-3">
+          <b>Arrepentimiento:</b> tenés 10 días corridos desde que recibiste el pedido (o desde la compra, lo
+          que pase último) para arrepentirte sin dar motivos, desde el{" "}
+          <Link href="/arrepentimiento/" className="font-semibold text-primary underline">
+            Botón de arrepentimiento
+          </Link>
+          . El producto tiene que volver cerrado y con su sello de seguridad intacto; el envío de la
+          devolución corre por nuestra cuenta y te devolvemos el dinero por el mismo medio de pago.
+        </p>
+        <p className="mt-3">
+          Fuera de estos casos no hacemos cambios de productos abiertos o usados, por tratarse de suplementos
+          alimenticios.
         </p>
 
         <H id="contacto">8. Contacto</H>
