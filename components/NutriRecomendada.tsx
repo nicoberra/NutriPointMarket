@@ -8,7 +8,7 @@ import { Reveal } from "./motion/Reveal";
  * trabaja, contacto con WhatsApp). Los datos salen de NUTRI en lib/config.ts.
  */
 export function NutriRecomendada() {
-  const wa = `https://wa.me/${NUTRI.whatsapp}?text=${encodeURIComponent(NUTRI.message)}`;
+  const wa = `https://api.whatsapp.com/send?phone=${NUTRI.whatsapp}&text=${encodeURIComponent(NUTRI.message)}`;
   const photo = NUTRI.photo.startsWith("http") ? NUTRI.photo : `${ASSET_PREFIX}${NUTRI.photo}`;
   return (
     <section id="nutricionista" className="container-page scroll-mt-28 py-8 sm:py-10" aria-labelledby="nutri-title">

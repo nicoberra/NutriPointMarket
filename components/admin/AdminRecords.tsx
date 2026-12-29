@@ -120,7 +120,8 @@ export function whatsappCliente(telefono: string | undefined, texto = ""): strin
   const d = telNacional(telefono);
   if (!d) return "";
   const num = d.length === 10 ? "549" + d : d;
-  return `https://wa.me/${num}${texto ? `?text=${encodeURIComponent(texto)}` : ""}`;
+  // api.whatsapp.com directo: wa.me rompe los emojis del texto al redirigir.
+  return `https://api.whatsapp.com/send?phone=${num}${texto ? `&text=${encodeURIComponent(texto)}` : ""}`;
 }
 
 /** Fecha y hora local «AAAA-MM-DD HH:MM», como las guarda la planilla. */

@@ -94,7 +94,8 @@ export const WHATSAPP_NUMBER = "5491151640472";
 export const WHATSAPP_MESSAGE = "Hola Suple Market, quería consultar por…";
 
 export function whatsappLink(message: string = WHATSAPP_MESSAGE): string {
-  return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
+  // api.whatsapp.com directo: el atajo wa.me redirige y en el camino cambia los emojis por «�».
+  return `https://api.whatsapp.com/send?phone=${WHATSAPP_NUMBER}&text=${encodeURIComponent(message)}`;
 }
 
 /** Mensajes de la barra promocional superior (rotan en mobile) */
