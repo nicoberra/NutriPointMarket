@@ -60,7 +60,7 @@ export function MobileMenu({
             type="button"
             onClick={onClose}
             aria-label="Cerrar menú"
-            className="grid h-9 w-9 place-items-center rounded-full text-white/90 hover:bg-white/10"
+            className="grid h-11 w-11 place-items-center rounded-full text-white/90 hover:bg-white/10"
           >
             <CloseIcon className="h-5 w-5" />
           </button>

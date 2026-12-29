@@ -243,3 +243,28 @@
 .sm-volviste.is-in { opacity: 1; transform: translate(-50%, 0) scale(1); }
 @media (max-width: 700px) { .sm-volviste { bottom: 96px; } } /* no tapa el botón de WhatsApp */
 @media (prefers-reduced-motion: reduce) { .sm-volviste { transition: opacity .2s; transform: translate(-50%, 0); } }
+
+/* Celular: zona de toque de 44 px en los links de texto chicos del pie y del
+   menú, con un ::after invisible (no cambia el diseño). */
+@media (max-width: 900px) and (pointer: coarse) {
+  footer li > a,
+  nav[aria-label="Navegación mobile"] li a {
+    position: relative;
+  }
+  footer li > a::after,
+  nav[aria-label="Navegación mobile"] li a::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
+}
+
+/* Usamos viewport-fit=cover: en iPhone apaisado el contenido no queda bajo la muesca. */
+body {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}

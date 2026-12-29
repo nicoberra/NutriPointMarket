@@ -51,7 +51,7 @@ export function Header() {
             type="button"
             onClick={() => setMenuOpen(true)}
             aria-label="Abrir menú"
-            className="-ml-1.5 grid h-10 w-10 shrink-0 place-items-center rounded-lg text-white/90 hover:bg-white/10 lg:hidden"
+            className="-ml-1.5 grid h-11 w-11 shrink-0 place-items-center rounded-lg text-white/90 hover:bg-white/10 lg:hidden"
           >
             <MenuIcon className="h-6 w-6" />
           </button>

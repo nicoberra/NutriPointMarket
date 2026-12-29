@@ -621,7 +621,7 @@ export function ProductDetail({ product: initial }: { product: Product }) {
           A la derecha deja lugar al botón flotante de WhatsApp. */}
       <div
         aria-hidden={ctaVisible}
-        className={`fixed inset-x-0 bottom-0 z-[70] border-t border-line bg-white/95 py-3 pl-4 pr-[88px] shadow-drawer backdrop-blur transition-[transform,opacity] duration-300 ease-enter motion-reduce:transition-none lg:hidden ${
+        className={`fixed inset-x-0 bottom-0 z-[70] border-t border-line bg-white/95 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pl-[calc(1rem+env(safe-area-inset-left))] pr-[88px] pt-3 shadow-drawer backdrop-blur transition-[transform,opacity] duration-300 ease-enter motion-reduce:transition-none lg:hidden ${
           ctaVisible ? "pointer-events-none translate-y-full opacity-0" : "translate-y-0 opacity-100"
         }`}
       >

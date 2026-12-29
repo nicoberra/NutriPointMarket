@@ -31,7 +31,7 @@ export function ToastHost() {
 
   if (!shown) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-24 z-[100] flex justify-center px-4 sm:bottom-8">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-[100] flex justify-center px-4 sm:bottom-8">
       <div
         role="status"
         className={`pointer-events-auto flex items-center gap-2.5 rounded-full bg-primary px-5 py-3 text-sm font-semibold text-white shadow-drawer ${

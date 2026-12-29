@@ -536,10 +536,10 @@ export default function CheckoutPage() {
                 Datos de contacto
               </legend>
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field name="nombre" label="Nombre y apellido" defaultValue={user?.name} required />
-                <Field name="email" label="Email" type="email" defaultValue={user?.email} required onChange={setEmailClub} />
-                <Field name="telefono" label="WhatsApp" type="tel" required onChange={setTelClub} />
-                <Field name="dni" label="DNI" />
+                <Field name="nombre" label="Nombre y apellido" defaultValue={user?.name} required autoComplete="name" />
+                <Field name="email" label="Email" type="email" defaultValue={user?.email} required autoComplete="email" onChange={setEmailClub} />
+                <Field name="telefono" label="WhatsApp" type="tel" required autoComplete="tel" onChange={setTelClub} />
+                <Field name="dni" label="DNI" inputMode="numeric" />
               </div>
               {(forzarConocio || !club?.yaCompro) && (
                 <div id="como-nos-conociste" className="mt-5 border-t border-line pt-4">
@@ -608,7 +608,7 @@ export default function CheckoutPage() {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="sm:col-span-2">
-                  <Field name="direccion" label="Dirección (calle y número)" required />
+                  <Field name="direccion" label="Dirección (calle y número)" required autoComplete="street-address" />
                 </div>
                 <label className="block">
                   <span className="mb-1.5 block text-sm font-semibold text-ink">
@@ -624,7 +624,7 @@ export default function CheckoutPage() {
                     className="input h-11 text-base"
                   />
                 </label>
-                <Field name="cp" label="Código postal" required />
+                <Field name="cp" label="Código postal" required autoComplete="postal-code" />
 
                 {verSelectores ? (
                   <>
@@ -997,6 +997,8 @@ function Field({
   defaultValue,
   required,
   onChange,
+  inputMode,
+  autoComplete,
 }: {
   name: string;
   label: string;
@@ -1004,6 +1006,8 @@ function Field({
   defaultValue?: string;
   required?: boolean;
   onChange?: (value: string) => void;
+  inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"];
+  autoComplete?: string;
 }) {
   return (
     <label className="block">
@@ -1015,6 +1019,8 @@ function Field({
         type={type}
         defaultValue={defaultValue}
         required={required}
+        inputMode={inputMode}
+        autoComplete={autoComplete}
         onChange={onChange ? (e) => onChange(e.target.value) : undefined}
         className="input h-11"
       />

@@ -108,6 +108,8 @@ export const viewport: Viewport = {
   themeColor: "#2129E3",
   width: "device-width",
   initialScale: 1,
+  // Usa toda la pantalla en iPhone; las barras fijas compensan con env(safe-area-inset-*).
+  viewportFit: "cover",
 };
 
 export default function RootLayout({

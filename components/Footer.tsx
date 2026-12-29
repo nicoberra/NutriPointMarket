@@ -28,7 +28,7 @@ export function Footer() {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="WhatsApp"
-                className="grid h-10 w-10 place-items-center rounded-full bg-white/10 text-white transition-colors hover:bg-accent hover:text-primary"
+                className="grid h-11 w-11 place-items-center rounded-full bg-white/10 text-white transition-colors hover:bg-accent hover:text-primary"
               >
                 <WhatsappIcon className="h-5 w-5" />
               </a>
@@ -37,14 +37,14 @@ export function Footer() {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="Instagram"
-                className="grid h-10 w-10 place-items-center rounded-full bg-white/10 text-white transition-colors hover:bg-accent hover:text-primary"
+                className="grid h-11 w-11 place-items-center rounded-full bg-white/10 text-white transition-colors hover:bg-accent hover:text-primary"
               >
                 <InstagramIcon className="h-5 w-5" />
               </a>
               <a
                 href={`mailto:${SITE.email}`}
                 aria-label="Email"
-                className="grid h-10 w-10 place-items-center rounded-full bg-white/10 text-white transition-colors hover:bg-accent hover:text-primary"
+                className="grid h-11 w-11 place-items-center rounded-full bg-white/10 text-white transition-colors hover:bg-accent hover:text-primary"
               >
                 <MailIcon className="h-5 w-5" />
               </a>

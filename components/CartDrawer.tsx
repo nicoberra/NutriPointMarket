@@ -77,7 +77,7 @@ export function CartDrawer() {
             type="button"
             onClick={closeCart}
             aria-label="Cerrar carrito"
-            className="grid h-9 w-9 place-items-center rounded-full text-ink hover:bg-page-soft"
+            className="grid h-11 w-11 place-items-center rounded-full text-ink hover:bg-page-soft"
           >
             <CloseIcon className="h-5 w-5" />
           </button>

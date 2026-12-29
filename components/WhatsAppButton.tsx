@@ -11,7 +11,7 @@ export function WhatsAppButton() {
   const path = usePathname() ?? "";
   if (path.startsWith("/checkout")) return null;
   return (
-    <div className="fixed bottom-5 right-5 z-[85]">
+    <div className="fixed bottom-[calc(1.25rem+env(safe-area-inset-bottom))] right-[calc(1.25rem+env(safe-area-inset-right))] z-[85]">
       {/* Onda de pulso (solo transform/opacity; se frena con "reducir movimiento") */}
       <span
         aria-hidden
